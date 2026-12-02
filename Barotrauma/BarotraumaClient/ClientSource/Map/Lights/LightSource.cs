@@ -1137,6 +1137,14 @@ namespace Barotrauma.Lights
 
         private void CalculateLightVertices(List<Vector2> rayCastHits)
         {
+            // We need at least 3 raycast hits to form a light volume
+            if (rayCastHits.Count < 3)
+            {
+                vertexCount = 0;
+                indexCount = 0;
+                return;
+            }
+
             vertexCount = rayCastHits.Count * 2 + 1;
             indexCount = (rayCastHits.Count) * 9;
 

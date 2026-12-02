@@ -157,7 +157,20 @@ namespace Barotrauma.Networking
 
         public int ContentPackageCount;
 
-        public bool IsModded => ContentPackages.Any(p => !GameMain.VanillaContent.NameMatches(p.Name));
+        /// <summary>
+        /// Names of the DLC content packages the server has enabled. Empty for servers running an older version that doesn't publish this info.
+        /// </summary>
+        public ImmutableArray<string> DlcPackageNames;
+
+        public bool HasDlc => DlcPackageNames.Any();
+
+        /// <summary>
+        /// Is the server running any content packages other than vanilla and DLC?
+        /// </summary>
+        public bool IsModded => ContentPackages.Any(p => !GameMain.VanillaContent.NameMatches(p.Name) && !IsDlcPackage(p));
+
+        public bool IsDlcPackage(ServerListContentPackageInfo package)
+            => DlcPackageNames.Any(name => name.Equals(package.Name, StringComparison.OrdinalIgnoreCase));
 
         public ServerInfo(params Endpoint[] endpoint) : this(endpoint.ToImmutableArray()) { }
 
@@ -166,6 +179,7 @@ namespace Barotrauma.Networking
             SerializableProperties = SerializableProperty.GetProperties(this);
             Endpoints = endpoints;
             ContentPackages = ImmutableArray<ServerListContentPackageInfo>.Empty;
+            DlcPackageNames = ImmutableArray<string>.Empty;
         }
 
         public static ServerInfo FromServerEndpoints(ImmutableArray<Endpoint> endpoints, ServerSettings serverSettings)
@@ -183,6 +197,7 @@ namespace Barotrauma.Networking
                 GameVersion = GameMain.Version,
                 PlayerCount = GameMain.Client?.ConnectedClients.Count ?? -1,
                 ContentPackages = ContentPackageManager.EnabledPackages.All.Select(p => new ServerListContentPackageInfo(p)).ToImmutableArray(),
+                DlcPackageNames = ContentPackageManager.EnabledPackages.All.Where(p => ContentPackageManager.DlcPackages.Contains(p)).Select(p => p.Name).ToImmutableArray(),
                 Ping = GameMain.Client?.Ping ?? Option.None,
                 
                 // -------------------------------------
@@ -477,6 +492,12 @@ namespace Barotrauma.Networking
                                 }
                             });
                         }
+                        //DLC can't be downloaded from the server, the player needs to own it (and have the same version installed)
+                        else if (IsDlcPackage(package))
+                        {
+                            packageText.TextColor = GUIStyle.DlcServerColor;
+                            packageText.ToolTip = TextManager.GetWithVariable("ServerListMissingDlc", "[contentpackage]", package.Name);
+                        }
                         //workshop download link found
                         else if (package.Id.TryUnwrap(out var ugcId) && ugcId is SteamWorkshopId)
                         {
@@ -551,6 +572,9 @@ namespace Barotrauma.Networking
             ContentPackages = ExtractContentPackageInfo(ServerName, valueGetter).ToImmutableArray();
             ContentPackageCount = ContentPackages.Length;
             if (int.TryParse(valueGetter("packagecount"), out int packageCount)) { ContentPackageCount = packageCount; }
+
+            string? joinedDlcPackages = valueGetter("dlcpackages");
+            DlcPackageNames = joinedDlcPackages.IsNullOrEmpty() ? ImmutableArray<string>.Empty : joinedDlcPackages.SplitEscaped(',').ToImmutableArray();
 
             bool getBool(string key)
             {

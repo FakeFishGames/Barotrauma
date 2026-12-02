@@ -31,6 +31,9 @@ namespace Barotrauma.Items.Components
 
         public LightSource Light { get; }
 
+        public bool CountsTowardsLightLimit => LightColor.A > 0 && Range >= 1.0f;
+        public bool CountsTowardsShadowCastingLightLimit => CountsTowardsLightLimit && CastShadows && !DrawBehindSubs;
+
         public override void OnScaleChanged()
         {
             Light.SpriteScale = Vector2.One * item.Scale;

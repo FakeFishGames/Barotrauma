@@ -1525,7 +1525,10 @@ namespace Barotrauma.Networking
             set("message", ServerMessageText);
             set("version", GameMain.Version);
             set("playercount", GameMain.NetworkMember.ConnectedClients.Count);
-            set("contentpackages", ContentPackageManager.EnabledPackages.All.Where(p => p.HasMultiplayerSyncedContent));
+            var listedPackages = ContentPackageManager.EnabledPackages.All.Where(p => p.HasMultiplayerSyncedContent).ToArray();
+            set("contentpackages", listedPackages);
+            //published separately so clients can tell the DLC apart from mods (DLC doesn't make the server "modded")
+            set("dlcpackages", listedPackages.Where(p => ContentPackageManager.DlcPackages.Contains(p)).Select(p => p.Name).JoinEscaped(','));
             set("modeselectionmode", ModeSelectionMode);
             set("subselectionmode", SubSelectionMode);
             set("voicechatenabled", VoiceChatEnabled);

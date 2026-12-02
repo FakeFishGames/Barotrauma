@@ -116,6 +116,11 @@ namespace Barotrauma
         /// </summary>
         public readonly static GUIColor ModdedServerColor = new GUIColor("ModdedServerColor", new Color(154, 185, 160, 255));
 
+        /// <summary>
+        /// Color to display the name of servers with a DLC enabled in the server list.
+        /// </summary>
+        public readonly static GUIColor DlcServerColor = new GUIColor("DlcServerColor", new Color(126, 242, 255, 255));
+
         public readonly static GUIColor ColorInventoryEmpty = new GUIColor("ColorInventoryEmpty", new Color(245, 105, 105, 255));
         public readonly static GUIColor ColorInventoryHalf = new GUIColor("ColorInventoryHalf", new Color(243, 162, 50, 255));
         public readonly static GUIColor ColorInventoryFull = new GUIColor("ColorInventoryFull", new Color(96, 222, 146, 255));

@@ -1,5 +1,5 @@
 ﻿-------------------------------------------------------------------------------------------------------------------------------------------------
-v1.24.0.0 (Home & Harbor Expansion release)
+v1.28.1.0 (Home & Harbor Expansion release)
 -------------------------------------------------------------------------------------------------------------------------------------------------
 
 The Home & Harbor Expansion lets you take control of your very own deep-sea outpost: expand it, keep its dwellers fed and happy, research new technology and defend it against attackers, while a new faction, the Descendants, brings a whole new storyline to the campaign. The expansion requires starting a new campaign.

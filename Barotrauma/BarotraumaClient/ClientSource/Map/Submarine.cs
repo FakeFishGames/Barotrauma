@@ -879,24 +879,24 @@ namespace Barotrauma
 
         public static int GetLightCount()
         {
-            int disabledItemLightCount = 0;
+            int lightCount = 0;
             foreach (Item item in Item.ItemList)
             {
-                if (item.ParentInventory == null) { continue; }
-                disabledItemLightCount += item.GetComponents<Items.Components.LightComponent>().Count();
+                if (item.ParentInventory != null) { continue; }
+                lightCount += item.GetComponents<LightComponent>().Count(l => l.CountsTowardsLightLimit);
             }
-            return GameMain.LightManager.Lights.Count() - disabledItemLightCount;
+            return lightCount;
         }
 
         public static int GetShadowCastingLightCount()
         {
-            int disabledItemLightCount = 0;
+            int lightCount = 0;
             foreach (Item item in Item.ItemList)
             {
-                if (item.ParentInventory == null) { continue; }
-                disabledItemLightCount += item.GetComponents<Items.Components.LightComponent>().Count();
+                if (item.ParentInventory != null) { continue; }
+                lightCount += item.GetComponents<LightComponent>().Count(l => l.CountsTowardsShadowCastingLightLimit);
             }
-            return GameMain.LightManager.Lights.Count(l => l.CastShadows && !l.IsBackground) - disabledItemLightCount;
+            return lightCount;
         }
 
         public static Vector2 MouseToWorldGrid(Camera cam, Submarine sub, Vector2? mousePos = null, bool round = false)

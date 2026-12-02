@@ -1045,12 +1045,7 @@ namespace Barotrauma
             var lightCountText = new GUITextBlock(new RectTransform(new Vector2(0.33f, 1.0f), lightCountLabel.RectTransform, Anchor.TopRight, Pivot.TopLeft), "", textAlignment: Alignment.CenterRight);
             lightCountText.TextGetter = () =>
             {
-                int lightCount = 0;
-                foreach (Item item in Item.ItemList)
-                {
-                    if (item.ParentInventory != null) { continue; }
-                    lightCount += item.GetComponents<LightComponent>().Count();
-                }
+                int lightCount = Submarine.GetLightCount();
                 lightCountText.TextColor = lightCount > MaxLights ? GUIStyle.Red : Color.Lerp(GUIStyle.Green, GUIStyle.Orange, lightCount / (float)MaxLights);
                 return lightCount.ToString() + "/" + MaxLights;
             };
@@ -1059,12 +1054,7 @@ namespace Barotrauma
             var shadowCastingLightCountText = new GUITextBlock(new RectTransform(new Vector2(0.33f, 1.0f), shadowCastingLightCountLabel.RectTransform, Anchor.TopRight, Pivot.TopLeft), "", textAlignment: Alignment.CenterRight);
             shadowCastingLightCountText.TextGetter = () =>
             {
-                int lightCount = 0;
-                foreach (Item item in Item.ItemList)
-                {
-                    if (item.ParentInventory != null) { continue; }
-                    lightCount += item.GetComponents<LightComponent>().Count(l => l.CastShadows && !l.DrawBehindSubs);
-                }
+                int lightCount = Submarine.GetShadowCastingLightCount();
                 shadowCastingLightCountText.TextColor = lightCount > MaxShadowCastingLights ? GUIStyle.Red : Color.Lerp(GUIStyle.Green, GUIStyle.Orange, lightCount / (float)MaxShadowCastingLights);
                 return lightCount.ToString() + "/" + MaxShadowCastingLights;
             };

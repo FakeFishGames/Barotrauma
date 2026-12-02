@@ -193,6 +193,7 @@ namespace Barotrauma
         private TernaryOption filterTraitorValue = TernaryOption.Any;
         private TernaryOption filterVoipValue = TernaryOption.Any;
         private TernaryOption filterModdedValue = TernaryOption.Any;
+        private TernaryOption filterDlcValue = TernaryOption.Any;
 
         private ColumnLabel sortedBy;
         private bool sortedAscending = true;
@@ -510,6 +511,7 @@ namespace Barotrauma
                 CanBeFocused = false
             };
 
+            AddTernaryFilter(filters.Content.RectTransform, elementHeight, "dlc".ToIdentifier(), (value) => { filterDlcValue = value; });
             AddTernaryFilter(filters.Content.RectTransform, elementHeight, "karma".ToIdentifier(), (value) => { filterKarmaValue = value; });
             AddTernaryFilter(filters.Content.RectTransform, elementHeight, "traitors".ToIdentifier(), (value) => { filterTraitorValue = value; });
             AddTernaryFilter(filters.Content.RectTransform, elementHeight, "friendlyfire".ToIdentifier(), (value) => { filterFriendlyFireValue = value; });
@@ -1050,6 +1052,10 @@ namespace Barotrauma
             if (filterModdedValue != TernaryOption.Any)
             {
                 if (serverInfo.IsModded != (filterModdedValue == TernaryOption.Enabled)) { return false; }
+            }
+            if (filterDlcValue != TernaryOption.Any)
+            {
+                if (serverInfo.HasDlc != (filterDlcValue == TernaryOption.Enabled)) { return false; }
             }
 
             foreach (GUITickBox tickBox in playStyleTickBoxes.Values)
@@ -1616,7 +1622,11 @@ namespace Barotrauma
                 serverInfo.ServerName,
                 style: "GUIServerListTextBox") { CanBeFocused = false };
 
-            if (serverInfo.IsModded)
+            if (serverInfo.HasDlc)
+            {
+                serverName.TextColor = GUIStyle.DlcServerColor;
+            }
+            else if (serverInfo.IsModded)
             {
                 serverName.TextColor = GUIStyle.ModdedServerColor;
             }
@@ -1705,8 +1715,11 @@ namespace Barotrauma
                 {
                     if (ContentPackageManager.EnabledPackages.All.None(cp => cp.Hash.StringRepresentation == contentPackage.Hash))
                     {
-                        if (toolTip != "") { toolTip += "\n"; }
-                        toolTip += TextManager.GetWithVariable("ServerListIncompatibleContentPackageWorkshopAvailable", "[contentpackage]", contentPackage.Name);
+                        if (toolTip != "") { toolTip += "\n"; }       
+                        toolTip += TextManager.GetWithVariable(
+                            serverInfo.IsDlcPackage(contentPackage) ? "ServerListMissingDlc" : "ServerListIncompatibleContentPackageWorkshopAvailable", 
+                            "[contentpackage]", 
+                            contentPackage.Name);
                         break;
                     }
                 }

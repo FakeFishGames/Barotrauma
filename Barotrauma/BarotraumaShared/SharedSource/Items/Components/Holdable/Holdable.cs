@@ -1820,16 +1820,23 @@ namespace Barotrauma.Items.Components
         public override void OnItemLoaded()
         {
             if (item.Submarine != null && item.Submarine.Loading) { return; }
-            OnMapLoaded();
+            //not a map load: the item was spawned or cloned, the constructor (or clone) has already determined whether it should be attached
+            RefreshAttachedState(isMapLoad: false);
             item.SetActiveSprite();
         }
 
         public override void OnMapLoaded()
         {
+            RefreshAttachedState(isMapLoad: true);
+        }
+
+        private void RefreshAttachedState(bool isMapLoad)
+        {
             if (!attachable) { return; }
             
             //the Holdable component didn't get loaded from an instance of the item, just the prefab xml = a mod or update must've made the item movable/detachable
-            if (!loadedFromInstance)
+            //only relevant when loading a map, freshly spawned items also have no instance data but should not be attached by default (unless placed in the sub editor, handled in the constructor)
+            if (isMapLoad && !loadedFromInstance)
             {
                 if (attachedByDefault)
                 {

@@ -179,7 +179,7 @@ namespace Barotrauma.Items.Components
                     TextManager.ParseInputTypes(TextManager.Get("Holdable.Flip")).Value;
             }
 
-            if (!PlayerInput.KeyDown(InputType.ShowInteractionLabels))
+            if (attachable && Reattachable && !PlayerInput.KeyDown(InputType.ShowInteractionLabels))
             {
                 if (!inGameText.IsNullOrEmpty()) { inGameText += "\n"; }
                 inGameText +=
