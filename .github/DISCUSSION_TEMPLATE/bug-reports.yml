@@ -12,6 +12,8 @@ body:
       options:
         - label: "I have searched the issue tracker to check if the issue has already been reported."
           required: true
+        - label: "My issue happened while using the Home & Harbor DLC."
+          required: false
         - label: "My issue happened while using mods."
           required: false
   - type: textarea
@@ -73,7 +75,8 @@ body:
       label: Version
       description: Which version of the game did the bug happen in? You can see the current version number in the bottom left corner of your screen in the main menu.
       options:
-        - v1.15.30.0 (DLC Companion Update)
+        - v1.15.34.1 (DLC Companion Update)
+        - v1.15.35.0 (unstable)        
         - Other
     validations:
       required: true
