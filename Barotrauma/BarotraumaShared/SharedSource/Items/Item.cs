@@ -2668,7 +2668,13 @@ namespace Barotrauma
                 if (GameMain.NetworkMember != null && GameMain.NetworkMember.IsClient) { return; }
             }
             if (!MathUtils.IsValid(value)) { return; }
-            if (Indestructible) { return; }
+            if (Indestructible)
+            {
+                // Allow repairing already-damaged Repairable items (e.g., outpost junction boxes
+                // when DestructibleOutposts is disabled) unless the prefab itself is indestructible.
+                bool allowRepair = value > condition && !Prefab.Indestructible && GetComponent<Repairable>() != null;
+                if (!allowRepair) { return; }
+            }
             if (InvulnerableToDamage && value <= condition) { return; }
 
             bool wasInFullCondition = IsFullCondition;
