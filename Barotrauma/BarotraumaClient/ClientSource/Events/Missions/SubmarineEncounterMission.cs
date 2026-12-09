@@ -31,6 +31,12 @@ namespace Barotrauma
             {
                 throw new System.Exception($"Error in {nameof(SubmarineEncounterMission)}.{nameof(ClientReadInitial)}: character count does not match the server count (" + characterCount + " != " + characters.Count + "mission: " + Prefab.Identifier + ")");
             }
+
+            //not synced, determined by the mission config (keeps client-side hostility checks consistent with the server)
+            foreach (Character character in characters)
+            {
+                ApplyFactionHostilitySetting(character);
+            }
         }
     }
 }

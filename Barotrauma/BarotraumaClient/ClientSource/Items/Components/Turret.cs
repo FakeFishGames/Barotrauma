@@ -41,6 +41,10 @@ namespace Barotrauma.Items.Components
         private bool loopChargeSound = true;
 
         private SoundChannel moveSoundChannel, chargeSoundChannel;
+        /// <summary>
+        /// The sound currently playing in <see cref="moveSoundChannel"/>
+        /// </summary>
+        private RoundSound currentMoveSound;
         private Vector2 oldRotation = Vector2.Zero;
 
         private Vector2 crosshairPos, crosshairPointerPos;
@@ -243,6 +247,7 @@ namespace Barotrauma.Items.Components
                 if (moveSoundChannel == null && startMoveSound != null)
                 {
                     moveSoundChannel = SoundPlayer.PlaySound(startMoveSound, item.WorldPosition, hullGuess: item.CurrentHull);
+                    currentMoveSound = startMoveSound;
                 }
                 else if (moveSoundChannel == null || !moveSoundChannel.IsPlaying)
                 {
@@ -250,6 +255,7 @@ namespace Barotrauma.Items.Components
                     {
                         moveSoundChannel?.FadeOutAndDispose();
                         moveSoundChannel = SoundPlayer.PlaySound(moveSound, item.WorldPosition, hullGuess: item.CurrentHull);
+                        currentMoveSound = moveSound;
                         if (moveSoundChannel != null) { moveSoundChannel.Looping = true;}
                     }
                 }
@@ -262,12 +268,14 @@ namespace Barotrauma.Items.Components
                     {
                         moveSoundChannel.FadeOutAndDispose();
                         moveSoundChannel = SoundPlayer.PlaySound(endMoveSound, item.WorldPosition, hullGuess: item.CurrentHull);
+                        currentMoveSound = endMoveSound;
                         if (moveSoundChannel != null) { moveSoundChannel.Looping = false; }
                     }
                     else if (!moveSoundChannel.IsPlaying)
                     {
                         moveSoundChannel.FadeOutAndDispose();
                         moveSoundChannel = null;
+                        currentMoveSound = null;
                     }
                 }
             }
@@ -356,7 +364,7 @@ namespace Barotrauma.Items.Components
 
             if (moveSoundChannel != null && moveSoundChannel.IsPlaying)
             {
-                moveSoundChannel.Gain = MathHelper.Clamp(Math.Abs(angularVelocity), 0.5f, 1.0f) * moveSound.Volume;
+                moveSoundChannel.Gain = MathHelper.Clamp(Math.Abs(angularVelocity), 0.5f, 1.0f) * (currentMoveSound?.Volume ?? 1.0f);
             }
 
             if (flashLowPower || flashNoAmmo || flashLoaderBroken)

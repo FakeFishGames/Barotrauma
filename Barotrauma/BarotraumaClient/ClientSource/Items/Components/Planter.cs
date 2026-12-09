@@ -122,9 +122,9 @@ namespace Barotrauma.Items.Components
                 RelativeSpacing = 0.03f
             };
 
-            waterMeter = CreateMeter(meterContainer, "Water");
-            fertilizerMeter = CreateMeter(meterContainer, "Fertilizer");
-            saltMeter = CreateMeter(meterContainer, "Salt");
+            waterMeter = CreateMeter(meterContainer, TextManager.Get("planter.info.water"));
+            fertilizerMeter = CreateMeter(meterContainer, TextManager.Get("planter.info.fertilizer"));
+            saltMeter = CreateMeter(meterContainer, TextManager.Get("planter.info.salinity"));
 
             if (ShowTargetWaterLevel)
             {
@@ -241,8 +241,6 @@ namespace Barotrauma.Items.Components
                 OnClicked = (_, _) =>
                 {
                     if (Character.Controlled == null) { return false; }
-                    //close panel by deselecting the item
-                    Character.Controlled.SelectedItem = null;
                     StartUprootingOrPlanting(Character.Controlled);
                     item.CreateClientEvent(this, new EventData(PlanterSyncEvent.Uproot));
                     return false;
@@ -267,14 +265,13 @@ namespace Barotrauma.Items.Components
                 {
                     if (component is GUIButton button)
                     {
-                        button.Enabled = HasAnythingToEmpty();
+                        button.Enabled = HasAnythingToEmpty() && !IsAnyPickInProgressOnItem;
                     }
                 },
                 OnClicked = (_, _) =>
                 {
                     if (Character.Controlled == null) { return false; }
-                    Character.Controlled.SelectedItem = null; // Close panel by deselecting the item
-                    
+
                     // No need for confirmation, the emptying action has a progress bar so the player can still move away to cancel
                     StartEmptying(Character.Controlled);
 
@@ -356,7 +353,7 @@ namespace Barotrauma.Items.Components
                             boxSize, boxSize);
         }
 
-        private GUIProgressBar CreateMeter(GUILayoutGroup parent, string labelText)
+        private GUIProgressBar CreateMeter(GUILayoutGroup parent, LocalizedString labelText)
         {
             var meterRow = new GUILayoutGroup(new RectTransform(new Vector2(1.0f, 0.3f), parent.RectTransform),
                 isHorizontal: true, childAnchor: Anchor.CenterLeft)
@@ -487,6 +484,7 @@ namespace Barotrauma.Items.Components
             powerStatusBlock.Visible = !HasPower;
 
             uprootButton.Visible = hasPlant;
+            uprootButton.Enabled = !IsAnyPickInProgressOnItem; // one progress bar action at a time
             uprootingForbiddenIcon.Visible = hasPlant && item.Illegitimate;
             emptyingForbiddenIcon.Visible = hasPlant && item.Illegitimate;
 
@@ -600,10 +598,17 @@ namespace Barotrauma.Items.Components
         {
             int msgStartPos = msg.BitPosition;
 
+            ushort pickerId = msg.ReadUInt16();
+            bool lastPickCompleted = msg.ReadBoolean();
             float currentWater = msg.ReadRangedSingle(0, MaxWater, 16);
             float fertilizer = msg.ReadRangedSingle(0, FertilizerCapacity, 16);
             float salinity = msg.ReadRangedSingle(0, SeawaterSalinity, 16);
             float targetWaterLevel = msg.ReadRangedSingle(0f, 100f, 16);
+
+            // Applied right away to keep the picking operations synced, and before the values read above get applied below,
+            // so a completed pick's OnPicked still sees the state before the server's changes.
+            // So eg. emptying only applies its effects if there was something to empty.
+            ApplyServerPicker(pickerId, lastPickCompleted);
 
             // The player has recently adjusted the target water level -> wait before applying the server state,
             // so a stale update (sent before the server received the new value) doesn't revert it
@@ -624,6 +629,39 @@ namespace Barotrauma.Items.Components
             {
                 targetWaterSlider.BarScroll = TargetWaterLevel / 100f;
             }
+        }
+
+        /// <summary>
+        /// Apply a change to a timed pick's (planting, uprooting, or emptying) picker coming from the server.
+        /// The server alone starts and ends these picks, see ServerEndsPickOnClients.
+        /// </summary>
+        private void ApplyServerPicker(ushort pickerId, bool lastPickCompleted)
+        {
+            Character serverPicker = Entity.FindEntityByID(pickerId) as Character;
+
+            // Nobody's picking on the server now/anymore, stop the pick here too
+            if (serverPicker == null)
+            {
+                Character ownPicker = Character.Controlled?.PickingComponent == this ? Character.Controlled : null;
+                StopPicking(null);
+                // The server finished our pick, so finish it here too. The server does the actual planting/uprooting/emptying,
+                // the local OnPicked just applies the client-side effects
+                if (ownPicker != null && lastPickCompleted)
+                {
+                    OnPicked(ownPicker);
+                }
+                return;
+            }
+
+            // The same component's pick is already running here, nothing to do (eg. this is probably a regular water update sent during the pick)
+            if (serverPicker.PickingComponent == this)
+            {
+                return;
+            }
+
+            // The server decides who's picking, so replace any other pick of this planter (if we get this far)
+            StopPicking(null);
+            base.Pick(serverPicker);
         }
 
         public void ClientEventWrite(IWriteMessage msg, NetEntityEvent.IData extraData = null)

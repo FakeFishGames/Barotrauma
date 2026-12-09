@@ -50,6 +50,16 @@ namespace Barotrauma
         //null = no restriction
         public readonly float? maxIntensity, minIntensity;
 
+        /// <summary>
+        /// Campaign metadata values that must be true for the line to be selected.
+        /// </summary>
+        public readonly ImmutableHashSet<Identifier> RequiredMetadataTrue;
+
+        /// <summary>
+        /// Campaign metadata values that must be false (or not set) for the line to be selected.
+        /// </summary>
+        public readonly ImmutableHashSet<Identifier> RequiredMetadataFalse;
+
         public readonly ImmutableArray<NPCConversation> Responses;
         private readonly int speakerIndex;
         private readonly ImmutableHashSet<Identifier> allowedSpeakerTags;
@@ -67,6 +77,9 @@ namespace Barotrauma
 
             if (element.Attribute("minintensity") != null) minIntensity = element.GetAttributeFloat("minintensity", 0.0f);
             if (element.Attribute("maxintensity") != null) maxIntensity = element.GetAttributeFloat("maxintensity", 1.0f);
+
+            RequiredMetadataTrue = element.GetAttributeIdentifierArray("requiremetadatatrue", Array.Empty<Identifier>()).ToImmutableHashSet();
+            RequiredMetadataFalse = element.GetAttributeIdentifierArray("requiremetadatafalse", Array.Empty<Identifier>()).ToImmutableHashSet();
 
             Responses = element.Elements().Select(s => new NPCConversation(s)).ToImmutableArray();
             requireNextLine = element.GetAttributeBool("requirenextline", false);
@@ -232,7 +245,7 @@ namespace Barotrauma
             
             Character speaker = null;
             //speaker already assigned for this line
-            if (assignedSpeakers.ContainsKey(selectedConversation.speakerIndex))
+            if (assignedSpeakers.ContainsKey(selectedConversation.speakerIndex) && selectedConversation.MetadataRequirementsMet())
             {
                 //check if the character has all required flags to say the line
                 var characterFlags = GetCurrentFlags(assignedSpeakers[selectedConversation.speakerIndex]);
@@ -254,6 +267,9 @@ namespace Barotrauma
                         (l.minIntensity.HasValue && GameMain.GameSession.EventManager.CurrentIntensity < l.minIntensity) ||
                         (l.maxIntensity.HasValue && GameMain.GameSession.EventManager.CurrentIntensity > l.maxIntensity));
                 }
+
+                //remove lines whose campaign metadata requirements aren't met (e.g. lines that only make sense at some point of a story)
+                potentialLines.RemoveAll(l => !l.MetadataRequirementsMet());
 
                 while (potentialLines.Count > 0)
                 {
@@ -303,12 +319,33 @@ namespace Barotrauma
             CreateConversation(availableSpeakers, assignedSpeakers, selectedConversation, lineList, availableConversations);
         }
 
+        private bool MetadataRequirementsMet()
+        {
+            if (RequiredMetadataTrue.Count == 0 && RequiredMetadataFalse.Count == 0) { return true; }
+
+            //no campaign = no metadata, all values are considered false
+            CampaignMetadata metadata = GameMain.GameSession?.Campaign?.CampaignMetadata;
+            foreach (Identifier key in RequiredMetadataTrue)
+            {
+                if (!IsTrue(key)) { return false; }
+            }
+            foreach (Identifier key in RequiredMetadataFalse)
+            {
+                if (IsTrue(key)) { return false; }
+            }
+            return true;
+
+            //not using GetBoolean, because it throws an error if the value is of some other type
+            bool IsTrue(Identifier key) => metadata?.GetValue(key) is true;
+        }
+
         static bool NextLineFailure(NPCConversation selectedConversation, List<Character> availableSpeakers, List<Character> allowedSpeakers, bool ignoreFlags)
         {
             if (selectedConversation.requireNextLine)
             {
                 foreach (NPCConversation nextConversation in selectedConversation.Responses)
                 {
+                    if (!nextConversation.MetadataRequirementsMet()) { continue; }
                     foreach (Character potentialNextSpeaker in availableSpeakers)
                     {
                         if (CheckSpeakerViability(potentialNextSpeaker, nextConversation, allowedSpeakers, ignoreFlags))
@@ -440,6 +477,10 @@ namespace Barotrauma
             sb.Append('*');
             sb.Append(conv.maxIntensity);                           // Maximum intensity
             sb.Append('*');
+            sb.Append(string.Join(",", conv.RequiredMetadataTrue)); // Require metadata true
+            sb.Append('*');
+            sb.Append(string.Join(",", conv.RequiredMetadataFalse));// Require metadata false
+            sb.Append('*');
             // Comments
             sb.AppendLine();
         }
@@ -459,7 +500,7 @@ namespace Barotrauma
 
         private static void WriteEmptyRow(System.Text.StringBuilder sb)
         {
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 10; i++)
             {
                 sb.Append('*');
             }

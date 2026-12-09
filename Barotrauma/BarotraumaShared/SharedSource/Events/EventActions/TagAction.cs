@@ -276,11 +276,16 @@ namespace Barotrauma
             {
                 if (submarine != null && submarine.Info.IsOutpost)
                 {
+                    var dockingPortHull = 
+                        dockingPort.Item.CurrentHull ?? 
+                        //check linked hulls in case the docking port isn't inside a hull
+                        dockingPort.Door?.LinkedGap.linkedTo.FirstOrDefault(lt => lt is Hull hull && hull.Submarine == submarine) as Hull;
+                    if (dockingPortHull == null) { continue; }
                     // Since the docking port is on the procedurally generated hull lets find the next hull in the player submarine.
                     // Search depth of 3 so we can find the player sub's hulls even if there's a docking port extension in between.
-                    foreach (Hull hull in dockingPort.Item.CurrentHull.GetConnectedHulls(false, 3))
+                    foreach (Hull hull in dockingPortHull.GetConnectedHulls(false, 3))
                     {
-                        if (hull.Submarine.Info.IsPlayer)
+                        if (hull.Submarine is { Info.IsPlayer: true })
                         {
                             AddTarget(Tag, hull.ToEnumerable());
                             break;

@@ -629,6 +629,11 @@ internal class OutpostResourcesUI
         {
             if (!produced.MatchesLocation(outpostData.Location) || !CanDisplayProducedResource(outpostData.ResourceManager, produced)) { continue; }
 
+            LocalizedString? maxItemCountReachedText = GetMaxItemCountReachedText(outpostData.ResourceManager, produced);
+            //note: GUIStyle.TextColorDim is a GUIColor, so "cond ? GUIStyle.TextColorDim : null" would be a null GUIColor
+            //that throws in the implicit conversion to Color when the condition is false. Use the Color value explicitly.
+            Color? textColor = maxItemCountReachedText != null ? GUIStyle.TextColorDim.Value : null;
+
             bool hasMultiple = produced.ItemResourceAddedItems.Count > 1;
 
             float itemRatio = GetDisplayedItemRatio(outpostData.ResourceManager, produced);
@@ -643,7 +648,7 @@ internal class OutpostResourcesUI
                                                                                 ("[amount]", amountLabel),
                                                                                 ("[item]", produced.DisplayNameTag is { } tag ? TextManager.Get(tag) : TextManager.Get($"resource.{produced.Identifier}").Fallback(produced.Identifier.Value))));
 
-                GUITextBlock generationText = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), font: GUIStyle.IconFont, text: label)
+                GUITextBlock generationText = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), textColor: textColor, font: GUIStyle.IconFont, text: label)
                 {
                     Visible = frame.Visible,
                     UserData = component,
@@ -680,7 +685,7 @@ internal class OutpostResourcesUI
                                                            ("[amount]", amountLabel),
                                                            ("[item]", itemName));
 
-                    GUITextBlock labelBlock = new GUITextBlock(new RectTransform(Vector2.One, textLayout.RectTransform), RichString.Rich(label), font: GUIStyle.IconFont);
+                    GUITextBlock labelBlock = new GUITextBlock(new RectTransform(Vector2.One, textLayout.RectTransform), RichString.Rich(label), textColor: textColor, font: GUIStyle.IconFont);
                     if (!hasMultiple)
                     {
                         labelBlock.ToolTip = RichString.Rich(GetTooltip(itemName.Value));
@@ -732,6 +737,11 @@ internal class OutpostResourcesUI
                     hasMultiple
                         ? TextManager.GetWithVariables("outpostbuilderui.generateditemtooltipmultiple", ("[amount]", amountLabel))
                         : TextManager.GetWithVariables("outpostbuilderui.generateditemtooltip", ("[amount]", amountLabel), ("[item]", label));
+
+                if (maxItemCountReachedText != null)
+                {
+                    tooltip += $"\n‖color:gui.red‖{maxItemCountReachedText}‖end‖";
+                }
 
                 return tooltip;
             }
@@ -841,6 +851,9 @@ internal class OutpostResourcesUI
             {
                 if (!produced.MatchesLocation(outpostData.Location)) { continue; }
 
+                LocalizedString? maxItemCountReachedText = GetMaxItemCountReachedText(outpostData.ResourceManager, produced);
+                Color? textColor = maxItemCountReachedText != null ? GUIStyle.TextColorDim.Value : null;
+
                 if (produced.ItemResourceAddedItems.Count is 0)
                 {
                     if (outpostData.ResourceManager?.GetResource(produced.Identifier) is { Hidden: false } resource)
@@ -899,7 +912,7 @@ internal class OutpostResourcesUI
                                                                                     ("[amount]", amountLabel),
                                                                                     ("[item]", produced.DisplayNameTag is { } tag ? TextManager.Get(tag) : TextManager.Get($"resource.{produced.Identifier}").Fallback(produced.Identifier.Value))));
 
-                    GUITextBlock generationText = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), font: GUIStyle.IconFont, text: label)
+                    GUITextBlock generationText = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), textColor: textColor, font: GUIStyle.IconFont, text: label)
                     {
                         Visible = visible,
                         UserData = component,
@@ -934,7 +947,7 @@ internal class OutpostResourcesUI
                                                            ("[amount]", amountLabel),
                                                            ("[item]", itemName));
 
-                    GUITextBlock labelBlock = new GUITextBlock(new RectTransform(Vector2.One, textLayout.RectTransform), RichString.Rich(label), font: GUIStyle.IconFont);
+                    GUITextBlock labelBlock = new GUITextBlock(new RectTransform(Vector2.One, textLayout.RectTransform), RichString.Rich(label), textColor: textColor, font: GUIStyle.IconFont);
                     if (!hasMultiple)
                     {
                         labelBlock.ToolTip = RichString.Rich(GetTooltip(itemName.Value));
@@ -958,6 +971,11 @@ internal class OutpostResourcesUI
                     {
                         int reductionPercentage = (int)MathF.Round((1f - diminishingMultiplier) * 100f);
                         tooltip += $"\n‖color:gui.orange‖{TextManager.GetWithVariable("outpostbuilderui.diminishingreturndisclaimer", "[percentage]", reductionPercentage.ToString())}‖end‖";
+                    }
+
+                    if (maxItemCountReachedText != null)
+                    {
+                        tooltip += $"\n‖color:gui.red‖{maxItemCountReachedText}‖end‖";
                     }
 
                     return tooltip;
@@ -1140,6 +1158,18 @@ internal class OutpostResourcesUI
                     .Fallback(itemPrefabs.FirstOrDefault()?.Name ?? resourceItemIdentifier.ToString());
 
         return itemName;
+    }
+
+    /// <summary>
+    /// Explains why the produced resource is currently not being produced (the max item count has been reached),
+    /// or returns null if it is being produced.
+    /// </summary>
+    private static LocalizedString? GetMaxItemCountReachedText(ResourceManager? manager, ProducedResource produced)
+    {
+        if (manager == null || produced.MaxItemCount is not { } max || produced.IsBelowMaxItemCount(manager, useLoadedOutpost: true)) { return null; }
+
+        return TextManager.GetWithVariables("outpostbuilderui.producedresourcemaxitemcountreached",
+            ("[max]", $"{MathF.Round(max, 2)}"));
     }
 
     private static LocalizedString GetItemNameWithAmount(ConvertedItem.ItemProduction itemProduction, float itemRatio, bool highlightName = false)

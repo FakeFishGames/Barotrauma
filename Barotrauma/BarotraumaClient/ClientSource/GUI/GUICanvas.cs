@@ -37,9 +37,20 @@ namespace Barotrauma
 
         private enum ResizeAxis { Both = 0, X = 1, Y = 2 }
 
+        /// <summary>
+        /// Children of the canvas can get modified from a background thread (e.g. when a round is loaded asynchronously).
+        /// All access to the canvas's children and childrenWeakRef must happen inside this lock.
+        /// Note: don't do anything inside the lock that could wait for the main thread, it could deadlock.
+        /// </summary>
+        public static readonly object ChildListLock = new object();
+
         private static void OnChildrenChanged(RectTransform _)
         {
-            CrossThread.RequestExecutionOnMainThread(RefreshChildren);
+            //lock instead of RequestExecutionOnMainThread: waiting for the main thread for every child made loading very slow
+            lock (ChildListLock)
+            {
+                RefreshChildren();
+            }
         }
 
         private static void RefreshChildren()
@@ -66,6 +77,14 @@ namespace Barotrauma
 
         // Turn public, if there is a need to call this manually.
         private static void RecalculateSize()
+        {
+            lock (ChildListLock)
+            {
+                RecalculateSizeInternal();
+            }
+        }
+
+        private static void RecalculateSizeInternal()
         {
             Vector2 recalculatedSize = Size;
 

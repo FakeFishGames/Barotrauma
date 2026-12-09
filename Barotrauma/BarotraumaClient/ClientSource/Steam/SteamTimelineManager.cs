@@ -50,7 +50,6 @@ namespace Barotrauma
 
         private static void PollScreenChange()
         {
-            if (!SteamManager.IsInitialized) { return; }
             if (Screen.Selected == prevScreen) { return; }
 
             TimelineGameMode newMode = Screen.Selected switch
@@ -91,7 +90,6 @@ namespace Barotrauma
         
         private static void PollSubmarineChange(float deltaTime)
         {
-            if (!SteamManager.IsInitialized) { return; }
             if (trackedCharacter == null) { return; }
             if (Screen.Selected is not GameScreen) { return; }
 

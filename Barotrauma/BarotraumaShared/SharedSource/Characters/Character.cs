@@ -431,7 +431,7 @@ namespace Barotrauma
         /// The NPCs still don't react immediately to "criminals", but take this into account when the character next time does something wrong.
         /// The consequences are that the guards will not hold fire and will not give more warnings before attacking.
         /// </summary>
-        public bool IsCriminal;
+        public bool IsCriminal { get; set; }
         
         /// <summary>
         /// A flag for the guards to remember that the character has used weapons or tools offensively, so that they know to confiscate those.
@@ -897,8 +897,17 @@ namespace Barotrauma
 
         // Eating is not implemented for humanoids. If we implement that at some point, we could remove this restriction.
         public bool CanEat => !IsHumanoid && Params.CanEat && AllowInput && AnimController.GetLimb(LimbType.Head) != null;
-        
-        public bool CanClimb => Params.CanClimb && CanInteract;
+
+        private bool? overrideCanClimb;
+
+        public bool CanClimb
+        {
+            get => (overrideCanClimb ?? Params.CanClimb) && CanInteract;
+            set
+            {
+                overrideCanClimb = value;
+            }
+        }
 
         public Vector2 CursorPosition
         {
@@ -1403,11 +1412,12 @@ namespace Barotrauma
             set { focusedItem = value; }
         }
 
-        public Item PickingItem
-        {
-            get;
-            set;
-        }
+        /// <summary>
+        /// The Pickable component the character is in the middle of a timed pick for. Only set while there is one.
+        /// </summary>
+        public Pickable PickingComponent { get; set; }
+
+        public Item PickingItem => PickingComponent?.Item;
 
         public virtual AIController AIController
         {
@@ -4898,9 +4908,31 @@ namespace Barotrauma
             }
 #endif
             // Don't allow beheading for monster attacks, because it happens too frequently (crawlers/tigerthreshers etc attacking each other -> they will most often target to the head)
-            TrySeverLimbJoints(limbHit, attack.SeverLimbsProbability, attackResult.Damage, allowBeheading: attacker == null || attacker.IsHuman || attacker.IsPlayer, attacker: attacker);
+            TrySeverLimbJointsByDamage(limbHit, attack.SeverLimbsProbability, attackResult, allowBeheading: attacker == null || attacker.IsHuman || attacker.IsPlayer, attacker: attacker);
 
             return attackResult;
+        }
+
+        /// <summary>
+        /// Attempts to sever the limb as a side effect of the damage dealt by an attack.
+        /// The damage compared against the min severance damage takes into account the resistances provided by afflictions and talents,
+        /// which aren't included in <see cref="AttackResult.Damage"/>.
+        /// </summary>
+        /// <param name="damageMultiplier">Multiplier applied to the damage after resistances (e.g. to convert damage per frame to damage per second).</param>
+        public bool TrySeverLimbJointsByDamage(Limb targetLimb, float severLimbsProbability, AttackResult attackResult, bool allowBeheading, Character attacker = null, float damageMultiplier = 1.0f)
+        {
+            float damage = attackResult.Damage;
+            if (damage > 0.0f)
+            {
+                damage = CharacterHealth.GetDamageAfterResistances(attackResult, targetLimb.type);
+                //the attack did damage, but all of it was resisted -> no severance
+                //(0 damage would otherwise bypass the min severance damage check in TrySeverLimbJoints)
+                if (damage > 0.0f) 
+                { 
+                    return TrySeverLimbJoints(targetLimb, severLimbsProbability, damage * damageMultiplier, allowBeheading, causedByDamage: true, attacker: attacker);
+                }
+            }
+            return false;
         }
 
         /// <param name="causedByDamage">
@@ -5702,7 +5734,8 @@ namespace Barotrauma
         }
         partial void KillProjSpecific(CauseOfDeathType causeOfDeath, Affliction causeOfDeathAffliction, bool log);
 
-        public void Revive(bool removeAfflictions = true, bool createNetworkEvent = false)
+        /// <param name="removeAllInjuries">Should all injuries be healed (all afflictions removed and severed limbs restored)?</param>
+        public void Revive(bool removeAllInjuries = true, bool createNetworkEvent = false)
         {
             if (Removed)
             {
@@ -5713,7 +5746,7 @@ namespace Barotrauma
             aiTarget?.Remove();
 
             aiTarget = new AITarget(this);
-            if (removeAfflictions)
+            if (removeAllInjuries)
             {
                 CharacterHealth.RemoveAllAfflictions();
                 SetAllDamage(0.0f, 0.0f, 0.0f);
@@ -5738,9 +5771,22 @@ namespace Barotrauma
             }
 
             foreach (LimbJoint joint in AnimController.LimbJoints)
-            {                
+            {
+                //keep amputations etc. if we're not healing the character (e.g. reviving a character killed due to disconnection),
+                //severed joints are part of the persistent health state
+                if (!removeAllInjuries && joint.IsSevered && CanJointStaySeveredWhenAlive(joint)) { continue; }
                 joint.IsSevered = false;
             }
+
+            bool CanJointStaySeveredWhenAlive(LimbJoint joint)
+            {
+                if (!joint.Params.CanBeSeveredAlive) { return false; }
+                //the limb that got cut off is the one that's no longer connected to the main limb
+                Limb severedLimb = joint.LimbA.IsSevered ? joint.LimbA : joint.LimbB;
+                if (severedLimb == AnimController.MainLimb || severedLimb.type == LimbType.Head) { return false; }
+                return severedLimb.CanBeSeveredAlive || severedLimb.IsAmputable;
+            }
+
             //go through the limbs starting from the main limb to extremities
             foreach (Limb limb in AnimController.GetConnectedLimbs(AnimController.MainLimb))
             {
@@ -5752,7 +5798,7 @@ namespace Barotrauma
 
             GameMain.GameSession?.ReviveCharacter(this);
 #if SERVER
-            GameMain.NetworkMember?.CreateEntityEvent(this, new CharacterStatusEventData(forceAfflictionData: true, forceLimbSeveringData: true, disableSeverEffects: true));            
+            GameMain.NetworkMember?.CreateEntityEvent(this, new CharacterStatusEventData(forceAfflictionData: true, forceLimbSeveringData: true, disableSeverEffects: true));
 #endif
         }
 
@@ -5997,8 +6043,9 @@ namespace Barotrauma
 
             foreach (var itemElement in element.Elements())
             {
-                // The spawn event for the item is only created further below (if at all), so defer creating the property change network events until after that
-                var newItem = Item.Load(itemElement, inventory.Owner.Submarine, idRemap: IdRemap.DiscardId, deferPropertyEvents: true);
+                // The spawn event for the item is only created further below (if at all), so defer creating the property change network events until after that.
+                // SpawnWithId is also deferred until the saved contents are restored below.
+                var newItem = Item.Load(itemElement, inventory.Owner.Submarine, idRemap: IdRemap.DiscardId, deferPropertyEvents: true, deferAlwaysContainedItemSpawns: true);
                 if (newItem == null) { continue; }
                 //If the item goes in prosthetic slots, process it first.
                 //The character might need to first equip e.g. an arm prosthetic before they can equip an item in that hand.
@@ -6145,6 +6192,12 @@ namespace Barotrauma
                     if (!childInvElement.Name.ToString().Equals("inventory", StringComparison.OrdinalIgnoreCase)) { continue; }
                     SpawnInventoryItemsRecursive(itemContainers[itemContainerIndex].Inventory, childInvElement, extraDuffelBags, createNetworkEvent);
                     itemContainerIndex++;
+                }
+
+                // The saved contents are in place now, so SpawnWithId only fills what they left empty (rather than spawning duplicates ending in duffel bags)
+                foreach (var itemContainer in itemContainers)
+                {
+                    itemContainer.SpawnDeferredAlwaysContainedItems();
                 }
             }
         }

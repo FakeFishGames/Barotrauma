@@ -1,4 +1,100 @@
 ﻿-------------------------------------------------------------------------------------------------------------------------------------------------
+v1.29.3.1 (Home & Harbor Hotfix 1)
+-------------------------------------------------------------------------------------------------------------------------------------------------
+
+Singularity reactor fixes:
+- Fixed bots and automatic control being much worse at operating the singularity reactor than intended, leading to the singularity escaping way too often.
+- Fixed bots failing to turn on automatic temperature control on the singularity reactor when the round ends or when they leave it.
+- Fixed the singularity reactor collapsing when it's repaired after breaking.
+- The singularity reactor's help button flashes until you've clicked it for the first time (to make it less likely for new players to miss the instructions).
+- Fixed singulooses only affecting humans and items, not monsters.
+- Fixed bots and automatic control letting the singularity grow so large that the reactor starts taking damage, and not decreasing the containment rate when the singularity is no longer at risk of escaping.
+- Fixed the singularity reactor outputting 10% too much power on automatic control.
+- Bots operating the singularity reactor prioritize repairing it once it's below 10% condition.
+- Heavily reduced the volume of the singularity reactor's feeding and containment sounds.
+- Fixed the server spamming logs about the singularity reactor when someone is operating it.
+
+Main story fixes:
+- Fixed the "Lost Network apprentice meeting" event softlocking if the outpost has no research module.
+- Fixed the main story softlocking if Siren's Song fails to unlock after completing the rocket (e.g. due to an active outpost attack mission).
+
+Scurrywag and dirtying of outposts fixes:
+- Avoid allowing vents in wet rooms (like airlocks) to be allowed to be infested. These often get dirty due to the water, which would make scurrywags spawn in them more often than intended.
+- Mechanics at a Mechanic's Workstation will automatically keep 20 machines clean, making outposts not get dirty as fast.
+- Made the maximum number of vent infestations depend on the number of modules in the outpost, so small outposts don't get infested as often as large ones.
+- Scurrywag health was halved (from 25 to 12) so a wrench can kill a scurrywag in 3 hits.
+- Made scurrywags less aggressive.
+- Improved ability of especially bots but also players to hit scurrywags (bot aiming improved and scurrywag collider is higher).
+- Added a config file where the dirtying of outposts can be easily disabled by modders (see OutpostSettings.xml).
+
+Miscellaneous changes:
+- Made monster nests appear around player outposts less frequently, and increased the "cooldown" time during which new nests can't appear after one has been cleared.
+- The Sarissa Cutting Laser uses less power, and its base ammo does slightly more damage and has more armor penetration.
+- Hitting structures with the Sarissa Cutting Laser shows more noticeable particles. The anti-bio ammo no longer shows them, to make it clearer it doesn't really work against structures.
+- The light colors of the Descendant doors' buttons can be edited in-game.
+- Players can no longer use the workstations in the Descendants' crew and medical modules.
+- Other players can no longer switch the turret controlled by a gunner seat while someone is using it.
+- If the requirements of the active research are no longer met (e.g. no researcher assigned to a high enough tier), a warning is shown in the research UI, and the research is stopped at the next world step so you can choose a new one.
+- When an outpost's population decreases, dwellers who aren't assigned to a workstation are removed first, so the workstations keep producing as long as possible.
+- Workstations that produce items now stop producing when the outpost already has enough of them, which prevents outposts from filling up with e.g. oxygen tanks, welding tools, diving masks, battery cells, electrical wire, medical supplies and creature food. The resources UI dims the production and explains why in the tooltip, and the production and diminishing returns shown in the UI take the limit into account.
+- Expeditions only bring back research supplies (which can include alien items and genetic material) if they travel far enough, to a level of difficulty 35 or higher. Expeditions to easier levels bring back some ore instead. Also reduced the amount of research supplies gained from expeditions, and mentioned them in the expedition's success message.
+- Reduced how often genetic material appears among the research supplies of outposts.
+- Genetic material in outposts' research supplies spawns at 10-40% condition instead of 100%, and generally only in research outposts.
+- The doctor's workstation no longer produces opium and antibleeding1 directly: use the aquatic poppy and fiberplant conversions on the same workstation for those. It only produces antibloodloss1 on its own.
+- Reduced the advanced swarm torpedoes' tracking speed to fix buggy-looking movement when they get near the point they're targeting.
+- Added a MaxItemCount attribute to a workstation's ProducedResource, which stops the production of the resource while the outpost has at least that many of the produced items.
+- Added guard posts to the docking modules of all outposts (except abandoned and budding ones), so you can assign security officers right after taking over an outpost. Also added the missing security cameras to the Descendant docking modules.
+- Player outposts switch between their available music tracks instead of repeating the same one.
+- Handheld weapons and ammo can only raise an outpost's security up to a limit that depends on the number of fighting dwellers, so reaching maximum security requires operational turrets or a patrol bonus.
+
+Farming fixes:
+- Note that there are more notes about the non-DLC-specific fixes in the base game changelog.
+- The planter's "Empty" button no longer removes the plant: it only empties the water, fertilizer and salt from the planter. Emptying the planters of someone else's plants is treated the same as uprooting them.
+- The hydroponic planter's fabrication recipe must be unlocked through the Aquafarming research, and requires an FPGA circuit.
+- Made the hydroponic planter's loop sound quieter.
+- The planters that have plants growing in them in the Descendants' farming module are locked.
+- The hydroponic planter is more expensive to fabricate (4 steel, 3 plastic and an FPGA circuit), while large planters, hydroponic planters and grow lights are cheaper to place from the outpost catalog.
+
+Miscellaneous fixes:
+- Fixed duffel bags frequently spawning in player outposts for no apparent reason. Was caused by an issue in the resource system, which sometimes failed to spawn certain items in the correct place and then ended up creating a duffel bag for the item.
+- Fixed Disproportionate Escalation's retractable turrets not working if you buy it with item transfer.
+- Fixed an issue that sometimes prevented any scripted events from triggering (including monster spawns and the outpost manager giving you missions). Happened when there was a large number of scurrywags somewhere in the submarine: the game calculates an "intensity value" based on e.g. the number of monsters nearby, and delays additional events if the intensity is too high. A large number of scurrywags could erroneously bump up the intensity too high.
+- Fixed resources spawned by the outpost resource system sometimes ending up in characters' inventories (flagged as stolen), in planters, or in the wrong containers. If this happened in an NPC outpost, the security would thing you're holding stolen items.
+- Fixed items attached to walls during the round, or carried to another module and attached there, being left behind when moving outpost modules. This could e.g. leave planters outside the outpost, out of the gardeners' reach.
+- Fixed an exploit that allowed claiming an outpost without the faction trying to take it back, by killing most of its inhabitants and then claiming it via the "population low" prompt on a later visit.
+- Fixed peacefully taking over an outpost counting as a hostile takeover if the outpost had previously been conquered from a different faction.
+- Fixed items and wires in hallways not being repositioned when moving outpost modules, and hallways not being rebuilt if the module at the other end of the hallway was moved.
+- Fixed the pre-built fallback outpost (used when generating an outpost fails) being possible to claim.
+- Fixed all the boarders launched by attack subs trying to sabotage the reactor instead of just one of them, which made them ignore the crew unless attacked.
+- Fixed gunner's seat getting swapped with a periscope when swapping the turrets operated by the seat.
+- Fixed hostile-faction ambush subs from the vanilla missions attacking the expansion's attack subs.
+- Fixed the resource system sometimes spawning random oxygen or fuel tanks around the outpost.
+- Fixed incorrect sprite depth on a decorative monitor in the Escalation outpost.
+- Fixed module placement in the outpost builder sometimes failing due to hallways being incorrectly considered to overlap with the UI.
+- Fixed workstations staying staffed by the previous dwellers until the end of the round when an outpost changes ownership.
+- Fixed workstations continuing to produce resources after the dwellers assigned to them were lost.
+- Fixed completing a jailbreak mission offering to claim the outpost.
+- Fixed materials refunded from a cancelled module build ending up in a random container (e.g. a trash can, a fabricator or someone else's inventory) when your inventory is full. They're now dropped on the floor instead.
+- Fixed a crash when refunding module materials to a player who's controlling a character with no inventory.
+- Fixed the module construction time in the outpost overview going negative during long rounds.
+- Fixed sprite issues on several items: cut-off sprites on the Descendant cabinet, junction box and batteries, and the wrong sprites or icons on the propulsion arm, singularity torpedo and chaos bazooka cell.
+- Fixed the Sarissa Cutting Laser not cutting minerals.
+- Fixed dwellers trying to heal ranched creatures.
+- Fixed a crash when confirming a catalog purchase after your character has died or been removed.
+- Fixed plasma thrusters being possible to damage even though there's no way to repair them.
+- Fixed the gunnery station getting swapped as if it was a periscope when swapping turrets.
+- Fixed visual and sprite depth issues in the custom Descendant outpost and in Descendant modules. Also moved the outpost's detonators to protect the mission NPC and to make the one next to the brain easier to avoid.
+- Fixed an error about entity IDs when loading outposts with a mining module.
+- Fixed a minor performance issue caused by refreshing the "no active research" notification every frame.
+- Fixed the first visit to a Descendant outpost not counting as the first visit if the location had been converted to a Descendant outpost after you visited it, making you start the round docked to the outpost instead of having to approach it.
+- Fixed attachable devices (e.g. grow lights) consuming the outpost's power even when they're not attached, e.g. when stored in a cabinet.
+
+Modding:
+- Items can now be added to the Device Catalog and Decoration Catalog without having to edit the catalog XMLs. See catalogs.xml for an example of how to do this.
+- Hidden resources aren't shown in the map tooltips, and FacilityResource supports MinAmount.
+- Added a config file where the dirtying of outposts can be easily disabled by modders (see OutpostSettings.xml).
+
+-------------------------------------------------------------------------------------------------------------------------------------------------
 v1.28.1.0 (Home & Harbor Expansion release)
 -------------------------------------------------------------------------------------------------------------------------------------------------
 

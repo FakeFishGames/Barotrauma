@@ -113,7 +113,7 @@ namespace Barotrauma
                                 if (option.ForceSay && sender.Character != null)
                                 {
                                     sender.Character.ForceSay(
-                                        option.ForceSayText.IsNullOrEmpty() ? TextManager.Get(option.Text).Fallback(option.Text) : TextManager.Get(option.ForceSayText).Fallback(option.ForceSayText),
+                                        option.ForceSayText.IsNullOrEmpty() ? TextManager.Get(option.Text).Fallback(LocalizedString.FromXmlText(option.Text)) : TextManager.Get(option.ForceSayText).Fallback(LocalizedString.FromXmlText(option.ForceSayText)),
                                         sayInRadio: option.ForceSayInRadio,
                                         option.ForceSayOptions,
                                         ignoreSpeechImpediments: option.ForceSayEvenIfCantSpeak,

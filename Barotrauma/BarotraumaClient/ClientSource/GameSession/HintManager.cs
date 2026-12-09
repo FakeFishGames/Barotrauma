@@ -722,6 +722,33 @@ namespace Barotrauma
             static bool IsOnFriendlySub() => Character.Controlled.Submarine is Submarine sub && (sub.TeamID == Character.Controlled.TeamID || sub.TeamID == CharacterTeamType.FriendlyNPC);
         }
 
+        /// <summary>
+        /// Tell the players they can enter the outpost level either by docking with the checkpoint or by swimming inside it.
+        /// Called by <see cref="Steering"/> when a docking port of the sub gets close to the checkpoint's docking port.
+        /// </summary>
+        public static void OnApproachingCheckpoint(Submarine checkpoint)
+        {
+            if (!CanDisplayHints()) { return; }
+            if (GameMain.GameSession.GameMode is not CampaignMode) { return; }
+            //the checkpoint needs to lead to an outpost level
+            if (Level.Loaded is not { Type: LevelData.LevelType.LocationConnection, EndLocation.Type.HasOutpost: true }) { return; }
+            //outposts with exit points need to be exited through those, swimming inside doesn't trigger a transition (see CampaignMode.GetLeavingSub)
+            if (checkpoint.ExitPoints.Any()) { return; }
+            Identifier hintTag = "onapproachingcheckpoint".ToIdentifier();
+            if (!TextManager.ContainsTag($"hint.{hintTag}")) 
+            { 
+                //this hint hadn't been localized yet at the point this hint was added,
+                //let's not attempt to show it if the text is not available in the selected language
+                return; 
+            }
+            DisplayHint(hintTag, onUpdate: () =>
+            {
+                //no need for the hint anymore if we've already docked
+                if (Submarine.MainSub == null || !Submarine.MainSub.DockedTo.Contains(checkpoint)) { return; }
+                ActiveHintMessageBox.Close();
+            });
+        }
+
         private static void CheckReminders()
         {
             if (!CanDisplayHints()) { return; }

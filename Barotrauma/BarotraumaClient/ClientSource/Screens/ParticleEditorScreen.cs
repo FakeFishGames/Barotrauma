@@ -238,7 +238,7 @@ namespace Barotrauma
                 element.Add(new XAttribute("particle", prefab.Identifier));
             }
 
-            SerializableProperty.SerializeProperties(emitterProperties, element, saveIfDefault: false, ignoreEditable: true);
+            SerializableProperty.SerializeProperties(emitterProperties, element, saveIfDefault: false, alwaysSaveEditableProperties: false);
 
             StringBuilder sb = new StringBuilder();
 

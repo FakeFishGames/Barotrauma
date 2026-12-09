@@ -47,7 +47,9 @@ namespace Barotrauma.SpriteDeformations
                     float centerDist = centerDiff.Length() * 2.0f;
                     if (centerDist == 0.0f) { continue; }
 
-                    deformation[x, y] = (centerDiff / centerDist) / MathHelper.Clamp(centerDist, 0.1f, 1.0f);
+                    //ease-out curve: stretch the most at the center and the least at the edges (more "spherical")
+                    float t = Math.Min(centerDist, 1.0f);
+                    deformation[x, y] = (centerDiff / centerDist) * t * (2.0f - t);
                 }
             }
 

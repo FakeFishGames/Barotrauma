@@ -162,6 +162,12 @@ namespace Barotrauma
         /// </summary>
         public bool Ceasefire { get; set; }
 
+        /// <summary>
+        /// If enabled, the NPC doesn't act aggressively towards the player team just because the NPC's faction is hostile to the player (e.g. crews of civilian vessels).
+        /// Hostile teams still apply, so the NPC still fights back if attacked.
+        /// </summary>
+        public bool IgnoreFactionHostility { get; set; }
+
         private class HullSafety
         {
             public float safety;
@@ -2158,15 +2164,24 @@ namespace Barotrauma
 
             //if the damage is coming from some other sub (player shooting at an outpost with their sub's turrets?)
             //ignore the distance and visibility checks and assume the NPCs know where the damage is coming from
-            bool damageFromOtherSub = attacker.Submarine != null && attacker.Submarine != structure.Submarine;
+            bool damageFromOutsideOrOtherSub =
+                attacker.Submarine == null ||
+                (attacker.Submarine != null && attacker.Submarine != structure.Submarine);
 
             bool reputationLossApplied = false;
             bool someoneSpoke = false;
             float maxAccumulatedDamage = 0.0f;
             foreach (Character otherCharacter in GetCharactersToReactToOffenses(attacker, structure.Submarine,
-                maxDist: damageFromOtherSub ? float.MaxValue : 1000.0f, checkVisibility: !damageFromOtherSub))
+                maxDist: damageFromOutsideOrOtherSub ? float.MaxValue : 1000.0f, checkVisibility: !damageFromOutsideOrOtherSub))
             {
                 if (otherCharacter.AIController is not HumanAIController otherHumanAI) { continue; }
+                //if the damage is coming from outside, the character must be inside the damaged sub/outpost to react
+                //otherwise all characters in the same team anywhere in the level would react (e.g. all FriendlyNPC subs turning hostile when one of them is attacked)
+                if (damageFromOutsideOrOtherSub &&
+                    (otherCharacter.Submarine == null || !otherCharacter.Submarine.IsConnectedTo(structure.Submarine)))
+                {
+                    continue;
+                }
 
                 otherHumanAI.ShipCommandManager?.StructureDamaged(structure, damageAmount, attacker);
                 otherHumanAI.AddStructureDamageToAccumulator(damageAmount, attacker, out float prevAccumulatedDamage, out float accumulatedDamage);
@@ -2179,7 +2194,12 @@ namespace Barotrauma
                     {
                         reputation = campaign.GetFaction(submarineFaction)?.Reputation;
                     }
-                    reputation ??= campaign.CurrentLocation?.Reputation;
+                    //CurrentLocation is the location we departed from when we're in a level between locations,
+                    //so only use its reputation if we're in the location's outpost (not e.g. in a beacon station or a wreck)
+                    if (Level.IsLoadedOutpost && structure.Submarine.Info is { IsOutpost: true })
+                    {
+                        reputation ??= campaign.CurrentLocation?.Reputation;
+                    }
                     if (reputation != null)
                     {
                         float reputationLoss = damageAmount * Reputation.ReputationLossPerWallDamage;
@@ -2194,7 +2214,7 @@ namespace Barotrauma
                     otherHumanAI.TryMarkTeamAsHostile(attacker.TeamID, attacker: attacker);
                 }
 
-                if (damageFromOtherSub) { continue; }
+                if (damageFromOutsideOrOtherSub) { continue; }
                 
                 if (!attacker.IsCriminal)
                 {
@@ -2748,12 +2768,12 @@ namespace Barotrauma
             return hullSafety.safety;
         }
 
-        public static bool IsFriendly(Character me, Character other, bool onlySameTeam = false, bool ignoreHuskDisguising = false)
+        public static bool IsFriendly(Character me, Character other, bool onlySameTeam = false, bool ignoreHuskDisguising = false, bool ignorePacifiedCreatures = false)
         {
             if (me == other) { return true; }
 
             bool wantsToAttackMe = other.IsTryingToAttack(me);
-            if (other.ForceDisableTargetingTimer > 0f && !wantsToAttackMe)
+            if (!ignorePacifiedCreatures && other.ForceDisableTargetingTimer > 0f && !wantsToAttackMe)
             {
                 // Don't be hostile to creatures that have targeting disabled, unless they are currently targeting me
                 return true;
@@ -2807,9 +2827,10 @@ namespace Barotrauma
                 if (otherHumanAi.IsInHostileTeam(me)) { return false; }
             }
 
-            if (GameMain.GameSession?.GameMode is CampaignMode && (me.IsOnPlayerTeam || other.IsOnPlayerTeam))
+            if (GameMain.GameSession?.GameMode is CampaignMode && 
+                (me.TeamID == CharacterTeamType.Team1 || other.TeamID == CharacterTeamType.Team1))
             {
-                Character npc = me.IsOnPlayerTeam ? other : me;
+                Character npc = me.TeamID == CharacterTeamType.Team1 ? other : me;
                 if (npc.AIController is HumanAIController npcAI)
                 {
                     if (Level.IsLoadedFriendlyOutpost)
@@ -2820,7 +2841,7 @@ namespace Barotrauma
                             return true;
                         }
                     }
-                    return !npcAI.IsInHostileFaction();
+                    return !npcAI.IsAggressiveDueToHostileFaction();
                 }
             }
 
@@ -2936,6 +2957,11 @@ namespace Barotrauma
             }
             return !npcFaction.IsEmpty && campaign.IsFactionHostile(npcFaction);
         }
+
+        /// <summary>
+        /// Should the NPC act aggressively towards the player team due to being in a hostile faction? See <see cref="IgnoreFactionHostility"/>.
+        /// </summary>
+        public bool IsAggressiveDueToHostileFaction() => !IgnoreFactionHostility && IsInHostileFaction();
         
         public static bool IsActive(Character c) => c is { Enabled: true, IsUnconscious: false };
 

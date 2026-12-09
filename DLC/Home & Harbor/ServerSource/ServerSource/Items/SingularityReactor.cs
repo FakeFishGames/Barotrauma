@@ -1,5 +1,6 @@
 ﻿using Barotrauma;
 using Barotrauma.Networking;
+using Microsoft.Xna.Framework;
 
 namespace HomeAndHarbor;
 
@@ -24,9 +25,21 @@ partial class SingularityReactor
 
         IsActive = true;
 
-        if (!autoTemp && AutoTemp) { blameOnBroken = c; }
-        if (feedingRate > TargetFeedingRate) { blameOnBroken = c; }
-        if (!PowerOn && powerOn) { blameOnBroken = c; }
+        bool anyValueChanged = false;
+
+        if ((!autoTemp && AutoTemp) ||
+            (feedingRate > TargetFeedingRate) ||
+            (!PowerOn && powerOn)) 
+        { 
+            blameOnBroken = c;
+            anyValueChanged = true;
+        }
+
+        if (!MathUtils.NearlyEqual(feedingRate, targetFeedingRate) || 
+            !MathUtils.NearlyEqual(containmentRate, TargetContainmentRate))
+        {
+            anyValueChanged = true;
+        }
 
         AutoTemp = autoTemp;
         PowerOn = powerOn;
@@ -37,7 +50,7 @@ partial class SingularityReactor
         this.containmentFieldMatchError = containmentFieldMatchError;
 
         LastUser = c.Character;
-        if (nextServerLogWriteTime == null)
+        if (anyValueChanged && nextServerLogWriteTime == null)
         {
             nextServerLogWriteTime = Math.Max(lastServerLogWriteTime + 1.0f, (float)Timing.TotalTime);
         }
@@ -58,5 +71,6 @@ partial class SingularityReactor
         msg.WriteRangedSingle(containmentFieldTargetAmplitude, MinContainmentFieldAmplitude, MaxContainmentFieldAmplitude, 16);
         msg.WriteRangedSingle(containmentFieldTargetOffset, MinContainmentFieldOffset, MaxContainmentFieldOffset, 16);
         msg.WriteRangedSingle(degreeOfSuccess, 0.0f, 1.0f, 8);
+        msg.WriteRangedSingle(MathHelper.Clamp(containmentFieldMatchError, 0.0f, 1.0f), 0.0f, 1.0f, 8);
     }
 }

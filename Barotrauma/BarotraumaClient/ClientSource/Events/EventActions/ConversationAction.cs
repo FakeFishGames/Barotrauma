@@ -294,7 +294,7 @@ namespace Barotrauma
                             if (GameMain.Client == null && option.ForceSay && (!option.ForceSayOnlyShowToOthers || GameMain.DebugDraw))
                             {
                                 Character.Controlled.ForceSay(
-                                    option.ForceSayText.IsNullOrEmpty() ? TextManager.Get(option.Text).Fallback(option.Text) : TextManager.Get(option.ForceSayText).Fallback(option.ForceSayText),
+                                    option.ForceSayText.IsNullOrEmpty() ? TextManager.Get(option.Text).Fallback(LocalizedString.FromXmlText(option.Text)) : TextManager.Get(option.ForceSayText).Fallback(LocalizedString.FromXmlText(option.ForceSayText)),
                                     sayInRadio: option.ForceSayInRadio,
                                     option.ForceSayOptions,
                                     ignoreSpeechImpediments: option.ForceSayEvenIfCantSpeak);
@@ -390,7 +390,7 @@ namespace Barotrauma
             {
                 foreach (string option in options)
                 {
-                    var btn = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), TextManager.Get(option).Fallback(option), style: "ListBoxElement");
+                    var btn = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), TextManager.Get(option).Fallback(LocalizedString.FromXmlText(option)), style: "ListBoxElement");
                     btn.TextBlock.TextAlignment = Alignment.CenterLeft;
                     btn.TextColor = btn.HoverTextColor = GUIStyle.Green;
                     btn.TextBlock.Wrap = true;

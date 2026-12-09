@@ -241,7 +241,29 @@ public sealed partial class ResearchManager
     }
 
     /// <summary>
-    /// Adds research points to the currently active research.
+    /// Validates that the prerequisites for the current research target are still met, and clears the selection if not.
+    /// </summary>
+    /// <returns>True if there's an active research target selected and its prerequisites are still met.</returns>
+    [MemberNotNullWhen(true, nameof(ActiveResearch))]
+    public bool ValidateActiveResearch()
+    {
+        if (ActiveResearch == null) { return false; }
+
+        if (!HasAllPrerequisites(ActiveResearch.Prefab)) // it's possible the prerequisites were lost after starting it
+        {
+            DebugConsole.NewMessage($"The prerequisites of the active research {ActiveResearch.Prefab.Identifier} are no longer met, unselecting it.");
+            // Unselect the research so the UI prompts the player to pick something they have the prerequisites for
+            ClearActiveResearch();
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Adds research points to the currently active research. It first clears the selection if its prerequisites are no longer met (see <see cref="ValidateActiveResearch"/>).
+    /// Note: Research points are only produced at world steps, so this doesn't react to in-round changes like unassigning
+    /// and reassigning the researcher (except when using the 'addresearchpoints' debug command).
     /// </summary>
     public void AddResearchPoints(int amount)
     {
@@ -250,25 +272,29 @@ public sealed partial class ResearchManager
             return;
         }
 
-        ActiveResearch.AddProgress(amount);
+        if (ValidateActiveResearch())
+        {
+            ActiveResearch.AddProgress(amount);
 
-        if (ActiveResearch.IsFinished)
-        {
-            ClearActiveResearch();
-        }
+            if (ActiveResearch.IsFinished)
+            {
+                ClearActiveResearch();
+            }
 #if SERVER
-        else
-        {
-            GameNetwork.Broadcast(Plugin.NetworkHeaders.UpdateResearch, new UpdateResearchNetworkData(ActiveResearch, true));
+            else
+            {
+                GameNetwork.Broadcast(Plugin.NetworkHeaders.UpdateResearch, new UpdateResearchNetworkData(ActiveResearch, true));
+            }
+#endif
         }
-#elif CLIENT
+#if CLIENT
         if (OutpostManagementUI.Instance is { } instance)
         {
             foreach (TechnologyUI ui in instance.TechnologyUIs)
             {
-                ui.RecreateFrames();
-                instance.OutpostOverviewUI?.Refresh();
+                ui.RecreateFramesAndTierLabels();
             }
+            instance.OutpostOverviewUI?.Refresh();
         }
 #endif
     }

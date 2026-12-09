@@ -2017,6 +2017,11 @@ namespace Barotrauma
         }
 
         /// <summary>
+        /// Hulls already visited in <see cref="GetWaterSurfaceAndCeilingY"/>. Reused to avoid allocating a new collection every time.
+        /// </summary>
+        private readonly HashSet<Hull> checkedSurfaceHulls = [];
+
+        /// <summary>
         /// Get the position of the surface of water and the ceiling (= upper edge of the hull) at the position of the character, in display units (taking into account connected hulls above the hull the character is in).
         /// </summary>
         private (float WaterSurfaceY, float CeilingY) GetWaterSurfaceAndCeilingY()
@@ -2034,9 +2039,14 @@ namespace Barotrauma
             //if there's a hull above, connected with a gap to this one,
             //use its water surface instead of the current hull's 
             //this allows the bots to swim up from the current hull, or for it to stand up if there's room
+            checkedSurfaceHulls.Clear();
             GetSurfacePos(currentHull, ref surfaceY, ref ceilingY);
+            checkedSurfaceHulls.Clear();
             void GetSurfacePos(Hull hull, ref float prevSurfacePos, ref float ceilingPos)
             {
+                //hulls already checked are skipped, otherwise an unusual hull/gap setup (e.g. hulls that both consider the gap between them to be "above")
+                //can make this recurse back and forth between the same hulls until the stack overflows
+                if (!checkedSurfaceHulls.Add(hull)) { return; }
                 if (prevSurfacePos > surfaceThreshold) { return; }
                 bool hullAlmostFullOfWater = currentHull.Rect.Y - currentHull.Surface < 5.0f;
                 foreach (Gap gap in hull.ConnectedGaps)
@@ -2054,7 +2064,7 @@ namespace Barotrauma
 
                     foreach (var linkedTo in gap.linkedTo)
                     {
-                        if (linkedTo is Hull otherHull && otherHull != hull && otherHull != currentHull)
+                        if (linkedTo is Hull otherHull && otherHull != hull && otherHull != currentHull && !checkedSurfaceHulls.Contains(otherHull))
                         {
                             if (hullAlmostFullOfWater) { prevSurfacePos = Math.Max(surfaceY, otherHull.Surface); }
                             ceilingPos = Math.Max(ceilingPos, otherHull.Rect.Y);
@@ -2383,7 +2393,7 @@ namespace Barotrauma
         {
             Limb limb = GetLimb(limbType, excludeSevered: true);
             // If a prosthesis is already equipped on the limb, it is not technically severed, just hidden by the prosthesis
-            return limb != null && (acceptProsthetics || !limb.HiddenByProsthesis);
+            return limb != null && (acceptProsthetics || !limb.ReplacedByProsthesis);
         }
 
         /// <summary>

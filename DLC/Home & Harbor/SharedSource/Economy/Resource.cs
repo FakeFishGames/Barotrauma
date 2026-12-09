@@ -532,6 +532,12 @@ namespace HomeAndHarbor
         public bool RequireNonHostileToPlayer;
 
         /// <summary>
+        /// Can the destination be a gate location between biomes? Should be disabled on missions that can change the faction of the destination,
+        /// because each biome boundary should have a gate for each faction.
+        /// </summary>
+        public bool AllowBiomeGateDestination;
+
+        /// <summary>
         /// Content package this trigger is defined in, only used for logging purposes.
         /// </summary>
         public readonly ContentPackage? ContentPackage;
@@ -558,6 +564,7 @@ namespace HomeAndHarbor
             AllowedPreviousFactions = element.GetAttributeIdentifierImmutableHashSet(nameof(AllowedPreviousFactions), ImmutableHashSet<Identifier>.Empty);
             MarkLocationAsDiscovered = element.GetAttributeBool(nameof(MarkLocationAsDiscovered), false);
             RequireNonHostileToPlayer = element.GetAttributeBool(nameof(RequireNonHostileToPlayer), false);
+            AllowBiomeGateDestination = element.GetAttributeBool(nameof(AllowBiomeGateDestination), true);
 
             DisallowIfMissionsOfTypeInPath = element.GetAttributeIdentifierImmutableHashSet(nameof(DisallowIfMissionsOfTypeInPath), ImmutableHashSet<Identifier>.Empty);
 
@@ -604,6 +611,8 @@ namespace HomeAndHarbor
         {
             int distanceToDestination = Map.GetDistanceToClosestLocationOrConnection(thisLocation, MaxDistanceFromDestinationOutpost, (Location otherLocation) => otherLocation == destination);
             if (distanceToDestination > MaxDistanceFromDestinationOutpost) { return false; }
+
+            if (!AllowBiomeGateDestination && destination.IsGateBetweenBiomes) { return false; }
 
             if (RequireEnteringLocation && GameMain.GameSession?.GameMode is CampaignMode campaign &&
                 campaign.CurrentLocation != destination)

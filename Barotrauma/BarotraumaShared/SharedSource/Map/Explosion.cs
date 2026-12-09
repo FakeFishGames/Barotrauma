@@ -489,7 +489,7 @@ namespace Barotrauma
 
         private static int currentlyProcessingExplosionCount;
         private static readonly Dictionary<Limb, float> distFactors = new Dictionary<Limb, float>();
-        private static readonly Dictionary<Limb, float> damages = new Dictionary<Limb, float>();
+        private static readonly Dictionary<Limb, AttackResult> damages = new Dictionary<Limb, AttackResult>();
         private static readonly List<Affliction> modifiedAfflictions = new List<Affliction>();
         
         private void DamageCharacters(Vector2 worldPosition, Attack attack, float force, Entity damageSource, Character attacker, float range)
@@ -501,7 +501,7 @@ namespace Barotrauma
             //if we are already processing an explosion (i.e. if an explosion caused another explosion, for example a defense bot's "death explosion" killing another defense bot)
             //use new collections instead of the static ones so the 2nd explosion doesn't modify them while the 1st one is enumerating it
             Dictionary<Limb, float> distFactors = isProcessingExplosion ? [] : Explosion.distFactors;
-            Dictionary<Limb, float> damages = isProcessingExplosion ? [] : Explosion.damages;
+            Dictionary<Limb, AttackResult> damages = isProcessingExplosion ? [] : Explosion.damages;
             List<Affliction> modifiedAfflictions = isProcessingExplosion ? [] : Explosion.modifiedAfflictions;
 
             currentlyProcessingExplosionCount++;
@@ -633,7 +633,7 @@ namespace Barotrauma
                                 bool playSound = PlayDamageSounds && limb == closestLimb;
 
                                 AttackResult attackResult = c.AddDamage(hitPos, modifiedAfflictions, attack.Stun * distFactor, playSound: playSound, attacker: attacker, damageMultiplier: attack.DamageMultiplier * attackData.DamageMultiplier);
-                                damages.Add(limb, attackResult.Damage);
+                                damages.Add(limb, attackResult);
                             }
                         }
 
@@ -665,7 +665,7 @@ namespace Barotrauma
                     if (c == Character.Controlled && !c.IsDead && playTinnitus)
                     {
                         Limb head = c.AnimController.GetLimb(LimbType.Head);
-                        if (head != null && damages.TryGetValue(head, out float headDamage) && headDamage > 0.0f && distFactors.TryGetValue(head, out float headFactor))
+                        if (head != null && damages.TryGetValue(head, out AttackResult headAttackResult) && headAttackResult.Damage > 0.0f && distFactors.TryGetValue(head, out float headFactor))
                         {
                             PlayTinnitusProjSpecific(headFactor);
                         }
@@ -681,9 +681,9 @@ namespace Barotrauma
                             if (!c.IsDead && !limb.CanBeSeveredAlive) { continue; }
                             if (distFactors.TryGetValue(limb, out float distFactor))
                             {
-                                if (damages.TryGetValue(limb, out float damage))
+                                if (damages.TryGetValue(limb, out AttackResult attackResult))
                                 {
-                                    c.TrySeverLimbJoints(limb, attack.SeverLimbsProbability * distFactor, damage, allowBeheading: true, attacker: attacker);
+                                    c.TrySeverLimbJointsByDamage(limb, attack.SeverLimbsProbability * distFactor, attackResult, allowBeheading: true, attacker: attacker);
                                 }
                             }
                         }

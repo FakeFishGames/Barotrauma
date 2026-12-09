@@ -422,6 +422,8 @@ namespace Barotrauma
                 cprPumpTimer = 0.0f;
             }
 
+            UpdateTimedPickReach();
+
             switch (Anim)
             {
                 case Animation.Climbing:
@@ -448,20 +450,18 @@ namespace Barotrauma
                         swimming = inWater;
                         swimmingStateLockTimer = 0.5f;
                     }
-                    if (character.SelectedItem?.Prefab is { GrabWhenSelected: true } && 
+                    // Note: During a timed pick, UpdateTimedPickReach handles the hands (heh) instead
+                    if (character.PickingItem == null &&
+                        character.SelectedItem?.Prefab is { GrabWhenSelected: true } &&
                         character.SelectedItem.ParentInventory == null &&
                         character.SelectedItem.body is not { Enabled: true } &&
                         character.SelectedItem.GetComponent<Repairable>()?.CurrentFixer != character)
                     {
-                        bool moving = character.IsKeyDown(InputType.Left) || character.IsKeyDown(InputType.Right);
-                        moving |= (character.InWater || character.IsClimbing) && (character.IsKeyDown(InputType.Up) || character.IsKeyDown(InputType.Down));
-                        if (!moving)
+                        if (!IsPlayerTryingToMove())
                         {
-                            Vector2 handPos = character.SelectedItem.WorldPosition - Vector2.UnitY * ConvertUnits.ToDisplayUnits(ArmLength / 2);
-                            handPos.Y = Math.Max(handPos.Y, character.SelectedItem.WorldRect.Y - character.SelectedItem.WorldRect.Height);
                             UpdateUseItem(
                                 allowMovement: false,
-                                handPos, 
+                                GetGrabHandWorldPos(character.SelectedItem),
                                 handMoveAmount: Vector2.Zero);
                         }
                     }
@@ -826,7 +826,7 @@ namespace Barotrauma
                     Vector2 footPos = colliderPos;
                     if (Crouching)
                     {
-                        footPos = new Vector2(Math.Sign(stepSize.X * i) * Dir * 0.35f, colliderPos.Y);
+                        footPos = new Vector2(Math.Sign(stepSize.X * i) * 0.35f, colliderPos.Y);
                         if (Math.Sign(footPos.X) != Math.Sign(Dir))
                         {
                             //lift the foot at the back up a bit

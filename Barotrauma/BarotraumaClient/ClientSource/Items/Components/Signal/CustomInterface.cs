@@ -287,11 +287,12 @@ namespace Barotrauma.Items.Components
         {
             bool elementVisibilityChanged = false;
             int visibleElementCount = 0;
+            bool canInteract = CanInteract(character);
             foreach (var uiElement in uiElements)
             {
                 if (uiElement.UserData is not CustomInterfaceElement element) { continue; }
 
-                uiElement.Enabled = IsEnabled;
+                uiElement.Enabled = canInteract;
 
                 bool visible = Screen.Selected == GameMain.SubEditorScreen || element.StatusEffects.Any() || element.HasPropertyName || (element.Connection != null && element.Connection.Wires.Count > 0);
                 if (visible) 

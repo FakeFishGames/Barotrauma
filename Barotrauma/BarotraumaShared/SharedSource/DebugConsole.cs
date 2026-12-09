@@ -1862,6 +1862,22 @@ namespace Barotrauma
                         }
                     }
 
+                    if (Level.Loaded.EndOutpost is Submarine endOutpost)
+                    {
+                        //dock the sub with the end outpost, the same way it's done with the start outpost when starting a round
+                        GameSession.PlaceSubAtInitialPosition(Submarine.MainSub, Level.Loaded, placeAtStart: false, forceDocking: true);
+                        if (!Submarine.MainSub.DockedTo.Contains(endOutpost))
+                        {
+                            ThrowError($"Failed to dock with the end outpost. Seed: {seed}, Submarine: {Submarine.MainSub.Info.Name}, Outpost: {endOutpost.Info.Name}");
+                            yield return CoroutineStatus.Success;
+                        }
+                        if (OverlapsWithLevelWalls(Submarine.MainSub, out string overlapError))
+                        {
+                            ThrowError($"The sub overlaps with level walls when docked to the end outpost ({overlapError}). Seed: {seed}, Submarine: {Submarine.MainSub.Info.Name}, Outpost: {endOutpost.Info.Name}");
+                            yield return CoroutineStatus.Success;
+                        }
+                    }
+
                     GameMain.GameSession.EndRound("");
                     Submarine.Unload();
 
@@ -1878,6 +1894,46 @@ namespace Barotrauma
                     }
 
                     yield return CoroutineStatus.Running;
+                }
+            }
+
+            //Checks whether the hulls or walls of the sub (or anything docked to it, excluding outposts) overlap with level walls
+            static bool OverlapsWithLevelWalls(Submarine sub, out string error)
+            {
+                error = null;
+                var subsToCheck = sub.GetConnectedSubs().Where(s => !s.Info.IsOutpost).ToHashSet();
+                IEnumerable<MapEntity> entitiesToCheck =
+                    Hull.HullList.Where(h => subsToCheck.Contains(h.Submarine)).Cast<MapEntity>()
+                    .Concat(Structure.WallList.Where(w => w.HasBody && subsToCheck.Contains(w.Submarine)));
+
+                foreach (MapEntity entity in entitiesToCheck)
+                {
+                    Rectangle worldRect = entity.WorldRect;
+                    Vector2 topLeft = new Vector2(worldRect.X, worldRect.Y);
+                    Vector2 topRight = new Vector2(worldRect.Right, worldRect.Y);
+                    Vector2 bottomLeft = new Vector2(worldRect.X, worldRect.Y - worldRect.Height);
+                    Vector2 bottomRight = new Vector2(worldRect.Right, worldRect.Y - worldRect.Height);
+
+                    //raycast along the edges and diagonals of the entity's rect: if any of them hit a wall (or start inside one), the entity overlaps with the wall
+                    if (Intersects(topLeft, topRight) || Intersects(topRight, bottomRight) ||
+                        Intersects(bottomRight, bottomLeft) || Intersects(bottomLeft, topLeft) ||
+                        Intersects(topLeft, bottomRight) || Intersects(topRight, bottomLeft))
+                    {
+                        error = $"{entity.Name} ({entity.Submarine.Info.Name}) at {(topLeft + bottomRight) / 2}";
+                        return true;
+                    }
+                }
+                return false;
+
+                static bool Intersects(Vector2 start, Vector2 end)
+                {
+                    return Submarine.PickBody(
+                        FarseerPhysics.ConvertUnits.ToSimUnits(start),
+                        FarseerPhysics.ConvertUnits.ToSimUnits(end),
+                        collisionCategory: Physics.CollisionLevel,
+                        allowInsideFixture: true,
+                        //ignore destructible ice chunks, they can be destroyed to make room for the sub (same as in Submarine.FindSpawnPos)
+                        customPredicate: (FarseerPhysics.Dynamics.Fixture f) => f.UserData is not Voronoi2.VoronoiCell { IsDestructible: true }) != null;
                 }
             }
 #endif

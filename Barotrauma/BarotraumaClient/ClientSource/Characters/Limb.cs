@@ -753,7 +753,8 @@ namespace Barotrauma
                 lightSource.Enabled = false;
                 return;
             }
-            lightSource.Enabled = character.Enabled && !Hidden && !isSevered;
+            //HideSprite instead of Hidden: limbs replaced by prostheses are only hidden if the prostheses' wearable sprites hide them
+            lightSource.Enabled = character.Enabled && !HideSprite && !isSevered;
             //only check conditionals if the light is otherwise enabled
             //(we don't want a conditional to turn it on on a disabled/hidden/severed limb!)
             if (lightSource.Enabled)
@@ -828,7 +829,8 @@ namespace Barotrauma
 
             static bool ShouldHideLimb(Limb limb)
             {
-                if (limb.Hide) { return true; }
+                //not using Hidden here, because limbs replaced by prostheses are hidden by the prostheses' wearable sprites instead (hidelimb="true")
+                if (limb.HideSprite) { return true; }
                 // Performance-sensitive code -> implemented without Linq
                 foreach (var wearable in limb.OtherWearables)
                 {
@@ -1029,7 +1031,7 @@ namespace Barotrauma
                 //if there are multiple sprites on this limb, make the successive ones be drawn in front
                 depthStep += step;
             }
-            if (!Hide && onlyDrawable == null)
+            if (!HideSprite && onlyDrawable == null)
             {
                 foreach (var decorativeSprite in DecorativeSprites)
                 {

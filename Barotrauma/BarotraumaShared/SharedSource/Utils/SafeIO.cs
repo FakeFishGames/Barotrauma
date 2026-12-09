@@ -49,13 +49,15 @@ namespace Barotrauma.IO
         {
             string getFullPath(string p)
                 => System.IO.Path.GetFullPath(p).CleanUpPath();
-            
+            string getDirPrefix(string p) 
+                => getFullPath(p).TrimEnd('/') + "/";
+
             path = getFullPath(path);
-            string localModsDir = getFullPath(ContentPackage.LocalModsDir);
-            string workshopModsDir = getFullPath(ContentPackage.WorkshopModsDir);
+            string localModsDir = getDirPrefix(ContentPackage.LocalModsDir);
+            string workshopModsDir = getDirPrefix(ContentPackage.WorkshopModsDir);
 #if CLIENT
-            string workshopStagingDir = getFullPath(SteamManager.Workshop.PublishStagingDir);
-            string tempDownloadDir = getFullPath(ModReceiver.DownloadFolder);
+            string workshopStagingDir = getDirPrefix(SteamManager.Workshop.PublishStagingDir);
+            string tempDownloadDir = getDirPrefix(ModReceiver.DownloadFolder);
 #endif
 
             if (!isDirectory)
@@ -71,7 +73,7 @@ namespace Barotrauma.IO
                     && !pathStartsWith(tempDownloadDir)
                     && !pathStartsWith(workshopStagingDir)
 #endif
-                    && unwritableExtensions.Any(e => e == extension))
+                    && (unwritableExtensions.Any(e => e == extension) || IsExecutableFile(path)))
                 {
                     return false;
                 }
@@ -92,6 +94,34 @@ namespace Barotrauma.IO
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// On Linux and macOS, executables usually have no file extension (e.g. "DedicatedServer"), so <see cref="unwritableExtensions"/>
+        /// doesn't cover them. Instead, check whether the file already exists and is marked as executable.
+        /// </summary>
+        private static bool IsExecutableFile(string path)
+        {
+#if WINDOWS
+            return false;
+#else
+            try
+            {
+                if (!System.IO.File.Exists(path))
+                {
+                    return false;
+                }
+
+                bool extensionEmpty = Path.GetExtension(path) == "";
+
+                const UnixFileMode executeBits = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                return extensionEmpty && (System.IO.File.GetUnixFileMode(path) & executeBits) != 0;
+            }
+            catch
+            {
+                return false;
+            }
+#endif
         }
     }
 

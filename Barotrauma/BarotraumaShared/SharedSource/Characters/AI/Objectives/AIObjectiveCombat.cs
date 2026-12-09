@@ -1535,11 +1535,6 @@ namespace Barotrauma
                 holdFireTimer -= deltaTime;
                 return;
             }
-            if (aimTimer > 0)
-            {
-                aimTimer -= deltaTime;
-                return;
-            }
             sqrDistance = Vector2.DistanceSquared(character.WorldPosition, Enemy.WorldPosition);
             distanceTimer = DistanceCheckInterval;
             if (WeaponComponent is MeleeWeapon meleeWeapon)
@@ -1588,6 +1583,11 @@ namespace Barotrauma
                 }
                 if (reloadTimer > 0) { return; }
                 if (holdFireCondition != null && holdFireCondition()) { return; }
+                if (aimTimer > 0)
+                {
+                    aimTimer -= deltaTime;
+                    return;
+                }
                 if (closeEnough)
                 {
                     UseWeapon(deltaTime);
@@ -1601,6 +1601,11 @@ namespace Barotrauma
             }
             else
             {
+                if (aimTimer > 0)
+                {
+                    aimTimer -= deltaTime;
+                    return;
+                }
                 if (WeaponComponent is RepairTool repairTool)
                 {
                     float reach = repairTool.CalculateReach(character);

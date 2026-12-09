@@ -27,7 +27,7 @@ namespace Barotrauma.Items.Components
 
             CustomInterfaceElement clickedButton = null;
 
-            bool allowInteraction = IsEnabled;
+            bool allowInteraction = CanInteract(c.Character);
             if (allowInteraction)
             {
                 allowInteraction = (c.Character != null && DrawHudWhenEquipped && item.ParentInventory?.Owner == c.Character) || item.CanClientAccess(c);

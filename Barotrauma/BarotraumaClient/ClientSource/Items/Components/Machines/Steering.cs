@@ -48,6 +48,10 @@ namespace Barotrauma.Items.Components
         private List<DockingPort> connectedPorts = new List<DockingPort>();
         private float checkConnectedPortsTimer;
         private const float CheckConnectedPortsInterval = 1.0f;
+        /// <summary>
+        /// How close (in pixels, 20 m) a docking port needs to be to the end checkpoint's docking port for the "approaching checkpoint" hint to be shown
+        /// </summary>
+        private const float CheckpointHintDistance = 2000.0f;
 
         public DockingPort ActiveDockingSource, DockingTarget;
 
@@ -1002,6 +1006,7 @@ namespace Barotrauma.Items.Components
             if (connectedPorts.None()) { return; }
 
             float closestDist = DockingAssistThreshold * DockingAssistThreshold;
+            Submarine approachedCheckpoint = null;
             foreach (DockingPort sourcePort in connectedPorts)
             {
                 if (sourcePort.Docked || sourcePort.Item.Submarine == null) { continue; }
@@ -1025,7 +1030,16 @@ namespace Barotrauma.Items.Components
                         ActiveDockingSource = sourcePort;
                         DockingTarget = targetPort;
                     }
+                    if (targetPort.Item.Submarine == Level.Loaded?.EndOutpost && dist < CheckpointHintDistance * CheckpointHintDistance)
+                    {
+                        approachedCheckpoint = targetPort.Item.Submarine;
+                    }
                 }
+            }
+
+            if (approachedCheckpoint != null)
+            {
+                HintManager.OnApproachingCheckpoint(approachedCheckpoint);
             }
         }
 

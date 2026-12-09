@@ -1082,6 +1082,8 @@ namespace Barotrauma
 
                 if (character.AIController is EnemyAIController enemyAI)
                 {
+                    if (enemyAI.CombatStrength < 20.0f) { continue; };
+
                     if (!enemyAI.AIParams.StayInAbyss)
                     {
                         // Ignore abyss monsters because they can stay active for quite great distances. They'll be taken into account when they target the sub.
@@ -1110,8 +1112,7 @@ namespace Barotrauma
                     {
                         //we have no easy way to define the strength of a human enemy in a hostile sub (depends more on the sub and it's state than the character),
                         //so let's just go with a fixed value.
-                        enemySubDanger += 0.1f;
-                        
+                        enemySubDanger += 0.1f;                        
                     }
                 }
             }

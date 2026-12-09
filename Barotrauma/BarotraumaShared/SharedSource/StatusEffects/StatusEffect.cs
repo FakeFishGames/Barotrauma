@@ -2361,7 +2361,7 @@ namespace Barotrauma
                         {
                             if (!IsValidTargetLimb(limb)) { continue; }
                             AttackResult result = limb.character.DamageLimb(position, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: affliction.Source, penetration: newAffliction.Penetration, allowStacking: !setValue);
-                            limb.character.TrySeverLimbJoints(limb, SeverLimbsProbability, disableDeltaTime ? result.Damage : result.Damage / deltaTime, allowBeheading: allowBeheading, attacker: affliction.Source);
+                            limb.character.TrySeverLimbJointsByDamage(limb, SeverLimbsProbability, result, allowBeheading: allowBeheading, attacker: affliction.Source, damageMultiplier: disableDeltaTime ? 1.0f : 1.0f / deltaTime);
                             RegisterTreatmentResults(user, entity as Item, limb, affliction, result);
                             //only apply non-limb-specific afflictions to the first limb
                             if (!affliction.Prefab.LimbSpecific) { break; }
@@ -2369,10 +2369,11 @@ namespace Barotrauma
                     }
                     else if (target is Limb limb)
                     {
-                        if (!IsValidTargetLimb(limb)) { continue; }
+                        //OnSevered effects run after the limb has already been severed, so the effects need to be allowed to target it
+                        if (!IsValidTargetLimb(limb, allowSevered: Type == ActionType.OnSevered)) { continue; }
                         newAffliction = GetMultipliedAffliction(affliction, entity, limb.character, deltaTime, multiplyAfflictionsByMaxVitality);
                         AttackResult result = limb.character.DamageLimb(position, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: affliction.Source, penetration: newAffliction.Penetration, allowStacking: !setValue);
-                        limb.character.TrySeverLimbJoints(limb, SeverLimbsProbability, disableDeltaTime ? result.Damage : result.Damage / deltaTime, allowBeheading: allowBeheading, attacker: affliction.Source);
+                        limb.character.TrySeverLimbJointsByDamage(limb, SeverLimbsProbability, result, allowBeheading: allowBeheading, attacker: affliction.Source, damageMultiplier: disableDeltaTime ? 1.0f : 1.0f / deltaTime);
                         RegisterTreatmentResults(user, entity as Item, limb, affliction, result);
                     }
                 }
@@ -2476,7 +2477,7 @@ namespace Barotrauma
 
                 if (!forceSayIdentifier.IsEmpty)
                 {
-                    LocalizedString messageToSay = TextManager.Get(forceSayIdentifier).Fallback(forceSayIdentifier.Value);
+                    LocalizedString messageToSay = TextManager.Get(forceSayIdentifier).Fallback(LocalizedString.FromXmlText(forceSayIdentifier.Value));
                     if (!messageToSay.IsNullOrEmpty() && target is ISpeakable speakable)
                     {
                         speakable.ForceSay(messageToSay, forceSayInRadio, ignoreSpeechImpediments: forceSayEvenIfCantSpeak);
@@ -2850,10 +2851,10 @@ namespace Barotrauma
             }
         }
 
-        private bool IsValidTargetLimb(Limb limb)
+        private bool IsValidTargetLimb(Limb limb, bool allowSevered = false)
         {
             if (limb == null || limb.Removed) { return false; }
-            if (limb.IsSevered) { return false; }
+            if (limb.IsSevered && !allowSevered) { return false; }
             if (targetLimbs != null && !targetLimbs.Contains(limb.type)) { return false; }
             return true;
         }

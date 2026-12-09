@@ -215,9 +215,6 @@ namespace Barotrauma.Items.Components
 #if CLIENT
             temperatureBoostUpButton.Enabled = temperatureBoostDownButton.Enabled = AllowTemperatureBoost;
 #endif
-
-            TurbineOutput = MathHelper.Lerp(turbineOutput, TargetTurbineOutput, deltaTime);
-
             item.SendSignal(((int)(temperature * 100.0f)).ToString(), "temperature_out");
 
             UpdateFailures(deltaTime);

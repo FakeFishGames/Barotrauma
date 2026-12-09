@@ -274,15 +274,6 @@ namespace Barotrauma
                 return; 
             }
 
-            //don't turn the character into a husk if any of its limbs are severed
-            if (character.AnimController?.LimbJoints != null)
-            {
-                foreach (var limbJoint in character.AnimController.LimbJoints)
-                {
-                    if (limbJoint.IsSevered) { return; }
-                }
-            }
-
             //create the AI husk in a coroutine to ensure that we don't modify the character list while enumerating it
             CoroutineManager.StartCoroutine(CreateAIHusk());
         }
@@ -294,6 +285,16 @@ namespace Barotrauma
             if (Entity.Spawner.IsInRemoveQueue(character))
             {
                 yield return CoroutineStatus.Success;
+            }
+
+            //don't turn the character into a husk if it's lost limbs a living character couldn't lose (e.g. decapitated or torn in half)
+            //checked here instead of on death, because the attack that killed the character may sever limbs after the death event
+            if (character.AnimController?.LimbJoints != null)
+            {
+                foreach (var limbJoint in character.AnimController.LimbJoints)
+                {
+                    if (limbJoint.IsSevered && (!limbJoint.Params.CanBeSeveredAlive || !limbJoint.LimbB.CanBeSeveredAlive)) { yield return CoroutineStatus.Success; }
+                }
             }
 #if SERVER
             var client = GameMain.Server?.ConnectedClients.FirstOrDefault(c => c.Character == character);
@@ -335,6 +336,13 @@ namespace Barotrauma
             }
             husk.AllowPlayDead = character.AllowPlayDead;
 
+            //sever the same limbs from the husk (before transferring the inventory, so prostheses get equipped on the missing limbs)
+            foreach (var severedJoint in character.AnimController.LimbJoints.Where(j => j.IsSevered))
+            {
+                var huskJoint = husk.AnimController.LimbJoints.FirstOrDefault(j => j.LimbA.type == severedJoint.LimbA.type && j.LimbB.type == severedJoint.LimbB.type);
+                if (huskJoint != null) { husk.AnimController.SeverLimbJoint(huskJoint, disableSeverEffects: true, dropProstheses: false); }
+            }
+
             if (Prefab is AfflictionPrefabHusk huskPrefab)
             {
                 if (huskPrefab.ControlHusk)
@@ -361,7 +369,7 @@ namespace Barotrauma
                     continue;
                 }
 
-                var matchingLimb = character.AnimController.GetLimb(limb.type);
+                var matchingLimb = character.AnimController.GetLimb(limb.type, excludeSevered: false);
                 if (matchingLimb?.body != null)
                 {
                     limb.body.SetTransform(matchingLimb.SimPosition, matchingLimb.Rotation);

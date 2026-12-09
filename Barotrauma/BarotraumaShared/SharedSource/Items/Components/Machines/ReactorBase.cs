@@ -56,6 +56,11 @@ namespace Barotrauma.Items.Components
         /// </summary>
         protected virtual float OutputRateWhenPoweredDown { get => 0; }
 
+        /// <summary>
+        /// Bots operating the reactor prioritize repairing it when its condition percentage is at or below this value.
+        /// </summary>
+        protected virtual float AIRepairConditionThreshold { get => 0; }
+
         private bool _powerOn;
 
         [Serialize(defaultValue: false, isSaveable: IsPropertySaveable.Yes)]
@@ -415,6 +420,19 @@ namespace Barotrauma.Items.Components
                         return false;
                     }
                     aiUpdateTimer = AIUpdateInterval;
+                    //repairing takes priority over fuel if the reactor is broken or about to break
+                    if (Item.ConditionPercentage <= AIRepairConditionThreshold && AIObjectiveRepairItems.IsValidTarget(Item, character, allowInAnySub: true))
+                    {
+                        if (Item.Repairables.Average(r => r.DegreeOfSuccess(character)) > 0.4f)
+                        {
+                            objective.AddSubObjective(new AIObjectiveRepairItem(character, Item, objective.objectiveManager, isPriority: true));
+                            return false;
+                        }
+                        else if (Item.ConditionPercentage <= 0)
+                        {
+                            character.Speak(TextManager.Get("DialogReactorIsBroken").Value, identifier: "reactorisbroken".ToIdentifier(), minDurationBetweenSimilar: 30.0f);
+                        }
+                    }
                     // load more fuel if the current maximum output is only 50% of the current load
                     // or if the fuel rod is (almost) deplenished 
                     float minCondition = GetFuelConsumption() * MathUtils.Pow2((degreeOfSuccess - refuelLimit) * 2);
@@ -450,18 +468,6 @@ namespace Barotrauma.Items.Components
                     }
                     else
                     {
-                        if (Item.ConditionPercentage <= 0 && AIObjectiveRepairItems.IsValidTarget(Item, character, allowInAnySub: true))
-                        {
-                            if (Item.Repairables.Average(r => r.DegreeOfSuccess(character)) > 0.4f)
-                            {
-                                objective.AddSubObjective(new AIObjectiveRepairItem(character, Item, objective.objectiveManager, isPriority: true));
-                                return false;
-                            }
-                            else
-                            {
-                                character.Speak(TextManager.Get("DialogReactorIsBroken").Value, identifier: "reactorisbroken".ToIdentifier(), minDurationBetweenSimilar: 30.0f);
-                            }
-                        }
                         if (TooMuchFuel())
                         {
                             DropFuel(minCondition: 0.1f, maxCondition: 100);

@@ -153,9 +153,20 @@ namespace Barotrauma
         private readonly bool denyBoarding;
 
         /// <summary>
+        /// Should all the connection panels in the submarine be locked to prevent rewiring?
+        /// </summary>
+        private readonly bool lockConnectionPanels;
+
+        /// <summary>
         /// If enabled, only the NPC crew's ID cards work inside the submarine.
         /// </summary>
         private readonly bool submarineSpecificIdCards;
+
+        /// <summary>
+        /// If enabled, the crew doesn't act aggressively towards the player just because their faction is hostile to the player
+        /// (they still fight back if attacked). Enabled by default for FriendlyNPC crews (e.g. civilian vessels).
+        /// </summary>
+        private readonly bool ignoreFactionHostility;
 
         private float boardingDuration;
         private BoardingState currentBoardingState = BoardingState.None;
@@ -233,7 +244,9 @@ namespace Barotrauma
             ShouldSubmarineStartHidden = prefab.ConfigElement.GetAttributeBool(nameof(ShouldSubmarineStartHidden), false);
             difficultyBasedOnFurthestExploredLevel = prefab.ConfigElement.GetAttributeBool(nameof(difficultyBasedOnFurthestExploredLevel), false);
             denyBoarding = prefab.ConfigElement.GetAttributeBool(nameof(denyBoarding), true);
+            lockConnectionPanels = prefab.ConfigElement.GetAttributeBool(nameof(lockConnectionPanels), true);
             submarineSpecificIdCards = prefab.ConfigElement.GetAttributeBool(nameof(submarineSpecificIdCards), false);
+            ignoreFactionHostility = prefab.ConfigElement.GetAttributeBool(nameof(ignoreFactionHostility), Team == CharacterTeamType.FriendlyNPC);
             minForcedDifficulty = prefab.ConfigElement.GetAttributeFloat(nameof(minForcedDifficulty), 0.0f);
             maxForcedDifficulty = prefab.ConfigElement.GetAttributeFloat(nameof(maxForcedDifficulty), 100.0f);
             sonarMarkerBehavior = prefab.ConfigElement.GetAttributeEnum(nameof(sonarMarkerBehavior), SonarBehavior.Approximate);
@@ -601,6 +614,16 @@ namespace Barotrauma
                     MissionSub.SetLayerEnabled(layer, enabled: true);
                 }
             }
+            if (lockConnectionPanels)
+            {
+                foreach (var item in MissionSub.GetItems(alsoFromConnectedSubs: true))
+                {
+                    foreach (var connectionPanel in item.GetComponents<ConnectionPanel>())
+                    {
+                        connectionPanel.Locked = true;
+                    }
+                }
+            }
 
             cargoContainersInSub.AddRange(MissionSub.GetCargoContainers().Select(static tuple => tuple.container));
         }
@@ -682,6 +705,7 @@ namespace Barotrauma
                     {
                         spawnedCharacter.Faction = factionIdentifier;
                     }
+                    ApplyFactionHostilitySetting(spawnedCharacter);
                     if (isCommander)
                     {
                         desiredCommander = spawnedCharacter;
@@ -847,6 +871,14 @@ namespace Barotrauma
                 //GameSession.EnemySubInfo = MissionSubInfo;
             }
             return MissionSub != null;
+        }
+
+        private void ApplyFactionHostilitySetting(Character character)
+        {
+            if (character?.AIController is HumanAIController humanAi)
+            {
+                humanAi.IgnoreFactionHostility = ignoreFactionHostility;
+            }
         }
 
         #region Item spawning
@@ -1249,6 +1281,15 @@ namespace Barotrauma
             if (faction == null) { return; }
 
             if (totalReputationGainFromAttackingMonster >= Reputation.MaxReputationGainFromDamageToAttackingMonster) { return; }
+
+            //no NPC crew remaining, you can no longer help them and gain rep
+            if (characters.None(c => !c.IsDead && !c.Removed)) { return; }
+
+            //player team marked as hostile (player already attacked the crew?) -> no more rep gain from helping the crew
+            if (characters.Any(c => c.AIController is HumanAIController humanAi && humanAi.IsTeamHostile(CharacterTeamType.Team1)))
+            {
+                return;
+            }
 
             //monster targeting the mission sub, give rep for attacking it / helping the mission sub
             if (attackedCharacter.AIController is EnemyAIController enemyAi &&

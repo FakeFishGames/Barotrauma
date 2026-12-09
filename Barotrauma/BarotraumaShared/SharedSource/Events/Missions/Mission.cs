@@ -1296,6 +1296,12 @@ namespace Barotrauma
 
         public virtual void AdjustLevelData(LevelData levelData) { }
 
+        /// <summary>
+        /// The wreck this mission needs in the level, or null if any wreck (or none) will do. Asked during level generation from the missions in the round,
+        /// so a mission failed/expired/etc before the level is entered doesn't leave its wreck behind in the level. See <see cref="RequiresSpecificWreck"/>.
+        /// </summary>
+        public virtual SubmarineInfo GetSpecificWreck(LevelData levelData) => null;
+
         public bool ShouldBeRemovedFromLocation()
         {
             if (ForceRetry) 

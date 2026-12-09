@@ -244,10 +244,10 @@ namespace Barotrauma
             }
             else
             {
-                text = TextManager.Get(Text).Fallback(Text);
+                text = TextManager.Get(Text).Fallback(LocalizedString.FromXmlText(Text));
                 if (text.Value.IsNullOrEmpty())
                 {
-                    text = text.Fallback(Text);
+                    text = text.Fallback(LocalizedString.FromXmlText(Text));
                 }
             }
             return ParentEvent.ReplaceVariablesInEventText(text);
@@ -700,7 +700,7 @@ namespace Barotrauma
                 ISpeakable forceSaySpeaker = Speaker ?? forceSaySpeakingEntity;
 
                 forceSaySpeaker?.ForceSay(
-                    ForceSayText.IsNullOrEmpty() ? TextManager.Get(Text).Fallback(Text) : TextManager.Get(ForceSayText).Fallback(ForceSayText), 
+                    ForceSayText.IsNullOrEmpty() ? TextManager.Get(Text).Fallback(LocalizedString.FromXmlText(Text)) : TextManager.Get(ForceSayText).Fallback(LocalizedString.FromXmlText(ForceSayText)),
                     sayInRadio: ForceSayInRadio,
                     ForceSayOptions,
                     ignoreSpeechImpediments: ForceSayEvenIfCantSpeak,

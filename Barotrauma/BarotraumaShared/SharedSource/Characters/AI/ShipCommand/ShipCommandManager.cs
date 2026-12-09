@@ -801,15 +801,15 @@ namespace Barotrauma
                 bool isAnotherTargetingReactor = false;
                 if (targetReactor != null)
                 {
-                    foreach (var activeBoarder in activeCharacters)
+                    foreach (var crewMember in crew)
                     {
-                        if (activeBoarder.Submarine == targetSub && !activeBoarder.IsIncapacitated && activeBoarder.AIController is HumanAIController otherHumanAI)
+                        if (crewMember.IsDead || crewMember.Removed || crewMember.IsIncapacitated) { continue; }
+                        if (crewMember.AIController is HumanAIController crewMemberAi &&
+                            crewMemberAi.ObjectiveManager.HasOrder<AIObjectiveOperateItem>(o =>
+                                o.Component.Item == targetReactor.Item && o.Option == "blowup"))
                         {
-                            if (humanAi.ObjectiveManager.HasOrder<AIObjectiveOperateItem>(o => o.OperateTarget == targetReactor.Item))
-                            {
-                                isAnotherTargetingReactor = true;
-                                break;
-                            }
+                            isAnotherTargetingReactor = true;
+                            break;
                         }
                     }
                 }
@@ -829,7 +829,7 @@ namespace Barotrauma
                 }
                 else
                 {
-                    //someone already targeting reactor -> just assault enemies instead
+                    //no reactor, or someone's already targeting it -> just assault enemies instead
                     var assaultOrder = OrderPrefab.Prefabs["assaultenemy"]
                         .CreateInstance(OrderPrefab.OrderTargetType.Entity)
                         .WithManualPriority(CharacterInfo.HighestManualOrderPriority);

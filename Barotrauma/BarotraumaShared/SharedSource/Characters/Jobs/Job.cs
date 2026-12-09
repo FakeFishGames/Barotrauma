@@ -202,7 +202,7 @@ namespace Barotrauma
                    new List<InvSlotType>(item.AllowedSlots);
                 allowedSlots.Remove(InvSlotType.Any);
                 item.UnequipAutomatically = false;
-                character.Inventory.TryPutItem(item, null, allowedSlots);
+                character.Inventory.TryPutItem(item, user: null, allowedSlots: allowedSlots, allowReplacingIntactLimb: true);
             }
             else
             {

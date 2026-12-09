@@ -802,7 +802,7 @@ namespace Barotrauma.Items.Components
 
                 if (fixture.Body.UserData is VoronoiCell && (this.item.Submarine != null || submarine != null)) { return true; }
 
-                if (fixture.Body.UserData is Item item)
+                if ((fixture.Body.UserData as Item ?? TriggerComponent.GetTriggerComponentItem(fixture)) is Item item)
                 {
                     if (item == Item) { return true; }
                     if (item.Condition <= 0) { return true; }
@@ -848,7 +848,7 @@ namespace Barotrauma.Items.Components
                 }
                 if (fixture.Body.UserData is VineTile) { return -1; }
                 if (fixture.CollidesWith == Category.None && fixture.CollisionCategories != Physics.CollisionLagCompensationBody) { return -1; }
-                if (fixture.Body.UserData is Item item)
+                if ((fixture.Body.UserData as Item ?? TriggerComponent.GetTriggerComponentItem(fixture)) is Item item)
                 {
                     if (item.Condition <= 0) { return -1; }
                     if (!item.Prefab.DamagedByProjectiles && item.GetComponent<Door>() == null) { return -1; }
@@ -1022,7 +1022,7 @@ namespace Barotrauma.Items.Components
                 }
                 if (ShouldIgnoreCharacterCollision(limb.character)) { return false; }
             }
-            else if (target.Body.UserData is Item item)
+            else if ((target.Body.UserData as Item ?? TriggerComponent.GetTriggerComponentItem(target)) is Item item)
             {
                 if (IgnoreProjectilesOfSameTypeWhileActive && item.Prefab == this.item.Prefab)
                 {

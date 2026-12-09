@@ -1179,6 +1179,26 @@ namespace Barotrauma.Items.Components
             Inventory.AllowSwappingContainedItems = AllowSwappingContainedItems;
             containableItemIdentifiers = slotRestrictions.SelectMany(s => s.ContainableItems?.SelectMany(ri => ri.Identifiers) ?? Enumerable.Empty<Identifier>()).ToImmutableHashSet();
             hasSignalConnections = item.Connections?.Any(c => c.Name is "contained_conditions" or "contained_conditions_percentage" or "contained_items") ?? false;
+            if (!DeferAlwaysContainedItemSpawns && (item.Submarine == null || !item.Submarine.Loading))
+            {
+                TrySpawnAlwaysContainedItems();
+            }
+        }
+
+        /// <summary>
+        /// Set before <see cref="OnItemLoaded"/> when the container's saved contents are restored only after the item has
+        /// been loaded (eg. character inventories), so SpawnWithId doesn't ninja fill the slots the saved items need.
+        /// <see cref="SpawnDeferredAlwaysContainedItems"/> needs to be called once the saved contents are in place.
+        /// </summary>
+        public bool DeferAlwaysContainedItemSpawns { get; set; }
+
+        /// <summary>
+        /// Spawns the SpawnWithId items skipped due to <see cref="DeferAlwaysContainedItemSpawns"/>, topping up only what
+        /// the restored contents left room for.
+        /// </summary>
+        public void SpawnDeferredAlwaysContainedItems()
+        {
+            DeferAlwaysContainedItemSpawns = false;
             if (item.Submarine == null || !item.Submarine.Loading)
             {
                 TrySpawnAlwaysContainedItems();

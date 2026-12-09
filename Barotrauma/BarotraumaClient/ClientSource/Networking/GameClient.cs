@@ -853,6 +853,11 @@ namespace Barotrauma.Networking
                     CampaignMode.TransitionType transitionType = (CampaignMode.TransitionType)inc.ReadByte();
                     bool save = inc.ReadBoolean();
                     int forceElapsedWorldSteps = inc.ReadInt32();
+                    float finalRoundDuration = inc.ReadSingle();
+                    if (GameStarted && GameMain.GameSession != null)
+                    {
+                        GameMain.GameSession.RoundDuration = finalRoundDuration;
+                    }
                     string endMessage = string.Empty;
 
                     endMessage = inc.ReadString();
@@ -2390,6 +2395,12 @@ namespace Barotrauma.Networking
             float sendingTime = inc.ReadSingle() - 0.0f;//TODO: reimplement inc.SenderConnection.RemoteTimeOffset;
 
             EndRoundTimeRemaining = inc.ReadSingle();
+
+            float serverRoundDuration = inc.ReadSingle();
+            if (GameStarted && GameMain.GameSession != null)
+            {
+                GameMain.GameSession.RoundDuration = serverRoundDuration;
+            }
 
             SegmentTableReader<ServerNetSegment>.Read(inc,
             segmentDataReader: (segment, inc) =>

@@ -155,7 +155,8 @@ namespace HomeAndHarbor
                 foreach (Requirement req in Requirements)
                 {
                     float count = resource.CountItems(req.Item);
-                    if (!PropertyConditional.Compare(req.Comparison, count, req.Op))
+                    //Compare is "left op right": the counted items are on the left, so "lt 8" means "fewer than 8"
+                    if (!PropertyConditional.Compare(count, req.Comparison, req.Op))
                     {
                         return false;
                     }
@@ -266,8 +267,9 @@ namespace HomeAndHarbor
         /// <param name="ScaleByResource">Identifier of another resource to scale the base amount by.
         /// Note that the other resource's amount is used directly as a scaling multiplier, not normalized, so this might be best to use in combination with <see cref="ResourceScalingMultiplier"/> and <see cref="AmountCap"/>.</param>
         /// <param name="ResourceScalingMultiplier">Optional multiplier for scaling the <see cref="ScaleByResource"/> value. Defaults to 1.</param>
-        /// <param name="AmountCap">Optional upper limit for the amount applied after any scaling.</param>
+        /// <param name="AmountCap">Optional upper limit for the amount produced in one tick, applied after any scaling. Not to be confused with <see cref="MaxItemCount"/>.</param>
         /// <param name="UpcomingAmountsSchedule">Optional schedule set at runtime by the owning component: every world step tick, <see cref="Amount"/> moves on to the next one. Once it runs out, the last amount stays.</param>
+        /// <param name="MaxItemCount">Optional max item count: the maximum number of <paramref name="ItemResourceAddedItems"/> items in the outpost. The resource is only produced while there are fewer of them than this.</param>
         public record struct ProducedResource(
             Identifier Identifier,
             float Amount,
@@ -279,8 +281,58 @@ namespace HomeAndHarbor
             Identifier ScaleByResource = default,
             float ResourceScalingMultiplier = 1f,
             float? AmountCap = null,
-            float[]? UpcomingAmountsSchedule = null)
+            float[]? UpcomingAmountsSchedule = null,
+            float? MaxItemCount = null)
         {
+            /// <summary>
+            /// The number of <see cref="ItemResourceAddedItems"/> items in the outpost: the highest count among the item resources tracking them.
+            /// </summary>
+            /// <param name="manager">The resource manager of the outpost.</param>
+            /// <param name="useLoadedOutpost">
+            /// If true and the outpost is currently loaded, count the actual items in the outpost (<see cref="ItemResource.CountItemsInLoadedOutpost"/>)
+            /// instead of the stored amounts, which are only updated when leaving the outpost and aren't fully synced to clients.
+            /// Used by the UI. Resource generation uses the stored amounts, because it happens when the outpost isn't loaded.
+            /// </param>
+            public float GetItemCount(ResourceManager manager, bool useLoadedOutpost = false)
+            {
+                float itemCount = 0.0f;
+                foreach (Resource resource in manager.Resources)
+                {
+                    if (resource is not ItemResource itemResource) { continue; }
+                    //amounts are stored in units of the resource, convert to a number of items.
+                    //The same item can be tracked by multiple resources (which are kept in sync), and some may not track it at all.
+                    float amountInResourceUnits = 0.0f;
+                    foreach (Identifier item in ItemResourceAddedItems.Keys)
+                    {
+                        amountInResourceUnits += useLoadedOutpost ? itemResource.CountItemsInLoadedOutpost(item) : itemResource.CountItems(item);
+                    }
+                    itemCount = Math.Max(itemCount, amountInResourceUnits * itemResource.ItemRatio);
+                }
+                return itemCount;
+            }
+
+            /// <summary>
+            /// Is the number of items still below <see cref="MaxItemCount"/>, i.e. can this be produced? True if there is no max item count.
+            /// </summary>
+            /// <param name="useLoadedOutpost">See <see cref="GetItemCount"/>. Should be true when evaluating for the UI.</param>
+            public bool IsBelowMaxItemCount(ResourceManager? manager, bool useLoadedOutpost = false)
+            {
+                if (MaxItemCount is not { } max || manager == null) { return true; }
+                return GetItemCount(manager, useLoadedOutpost) < max;
+            }
+
+            /// <summary>
+            /// Can this be produced at the moment: it applies to the biome of the outpost's location, the resource exists,
+            /// and the outpost hasn't reached the <see cref="MaxItemCount"/>.
+            /// </summary>
+            /// <param name="useLoadedOutpost">See <see cref="GetItemCount"/>. Should be true when evaluating for the UI.</param>
+            public bool CanBeProduced(PersistentOutpostData outpostData, bool useLoadedOutpost = false)
+            {
+                return MatchesLocation(outpostData.Location) &&
+                       outpostData.ResourceManager?.GetResource(Identifier) != null &&
+                       IsBelowMaxItemCount(outpostData.ResourceManager, useLoadedOutpost);
+            }
+
             public static ProducedResource FromXml(XElement element, string parentDebugName)
             {
                 string? displayNameTag = element.GetAttributeString("displaynametag", null);
@@ -311,6 +363,8 @@ namespace HomeAndHarbor
                     DebugConsole.AddWarning($"Invalid {nameof(ProducedResource)} in {parentDebugName}: 'ScaleByResource' must be set when using 'ResourceScalingMultiplier'.");
                 }
 
+                float? maxItemCount = element.Attribute(nameof(MaxItemCount)) != null ? element.GetAttributeFloat(nameof(MaxItemCount), 0f) : null;
+
                 Dictionary<Identifier, float> items = new();
                 foreach (XElement itemElement in element.Elements())
                 {
@@ -330,10 +384,15 @@ namespace HomeAndHarbor
                     }
                 }
 
+                if (maxItemCount.HasValue && items.Count == 0)
+                {
+                    DebugConsole.AddWarning($"Invalid {nameof(ProducedResource)} in {parentDebugName}: '{nameof(MaxItemCount)}' has no effect without any child items to count.");
+                }
+
                 var allowedBiomes = element.GetAttributeIdentifierImmutableHashSet("biomes", ImmutableHashSet<Identifier>.Empty);
                 float[]? upcomingAmounts = element.Attribute(nameof(UpcomingAmountsSchedule)) != null ? element.GetAttributeFloatArray(nameof(UpcomingAmountsSchedule), []) : null;
                 return new ProducedResource(resourceIdentifier, resourceAmount, AmountAtMinSkill, AmountAtMaxSkill, items, displayNameTag, allowedBiomes,
-                    scaleByResource, resourceScalingMultiplier, resultAmountCap, upcomingAmounts);
+                    scaleByResource, resourceScalingMultiplier, resultAmountCap, upcomingAmounts, maxItemCount);
             }
 
             public bool MatchesLocation(Location location)
@@ -390,6 +449,7 @@ namespace HomeAndHarbor
                 if (!ScaleByResource.IsEmpty) { element.Add(new XAttribute("ScaleByResource", ScaleByResource)); }
                 if (!MathUtils.NearlyEqual(ResourceScalingMultiplier, 1f)) { element.Add(new XAttribute("ResourceScalingMultiplier", ResourceScalingMultiplier)); }
                 if (AmountCap.HasValue) { element.Add(new XAttribute("AmountCap", AmountCap.Value)); }
+                if (MaxItemCount.HasValue) { element.Add(new XAttribute(nameof(MaxItemCount), MaxItemCount.Value)); }
                 if (UpcomingAmountsSchedule is { Length: > 0 }) { element.Add(new XAttribute(nameof(UpcomingAmountsSchedule), string.Join(',', UpcomingAmountsSchedule.Select(static a => a.ToString("G", CultureInfo.InvariantCulture))))); }
 
                 foreach (var (itemIdentifier, weight) in ItemResourceAddedItems)
@@ -784,7 +844,9 @@ namespace HomeAndHarbor
         {
             if (!IsActive || outpostData.ResourceManager == null) { return false; }
             if (!Requirement.RequirementsMatch(outpostData.ResourceManager, RequiredResources, PropertyConditional.LogicalOperatorType.And, debugLogName: $"{nameof(ResourceGenerator)} {ItemPrefabIdentifier}")) { return false; }
-            return ProducedResourcesList.Any(p => p.MatchesLocation(outpostData.Location) && outpostData.ResourceManager.GetResource(p.Identifier) != null);
+            //this is only used for displaying the amounts in the UI (see GetDiminishingReturnMultiplier),
+            //so count the actual items in the loaded outpost like the rest of the UI does (falls back to the stored amounts if the outpost isn't loaded)
+            return ProducedResourcesList.Any(p => p.CanBeProduced(outpostData, useLoadedOutpost: true));
         }
 
         /// <summary>
@@ -869,6 +931,7 @@ namespace HomeAndHarbor
             foreach (var produced in ProducedResourcesList.Where(resource => resource.MatchesLocation(outpostData.Location)))
             {
                 if (outpostData.ResourceManager.GetResource(produced.Identifier) is not Resource resource) { continue; }
+                if (!produced.IsBelowMaxItemCount(outpostData.ResourceManager)) { continue; }
 
                 float producedAmount = produced.GetScaledAmount(AssignedSkillLevel, resource.Manager) * generationMultiplier;
                 float oldAmount = (resource.GetResourceToLogAs() ?? resource).Amount;

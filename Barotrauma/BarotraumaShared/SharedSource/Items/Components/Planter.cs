@@ -136,6 +136,13 @@ namespace Barotrauma.Items.Components
             set { /* the value is computed and only meant to be read */ }
         }
 
+        [Serialize(false, IsPropertySaveable.No, "True while the planter contains at least one plant that is not dead. Can be used in XML, e.g. in IsActiveConditionals.")]
+        public bool HasLivingPlant
+        {
+            get => GrowableSeeds.Any(seed => seed is { Decayed: false, Health: > 0 });
+            set { /* the value is computed and only meant to be read */ }
+        }
+
         [Serialize(0.025f, IsPropertySaveable.No, "How much salt seeps into the planter per second when it's immersed in seawater.")]
         public float SaltAbsorptionRate { get; set; }
         
@@ -432,6 +439,17 @@ namespace Barotrauma.Items.Components
         }
 
         /// <summary>
+        /// Selecting a placed planter only opens its inspection panel, and it should stay open while planting, uprooting or emptying.
+        /// </summary>
+        protected override bool CancelPickingWhenSelected => false;
+
+        /// <summary>
+        /// The server decides when planting, uprooting, or emptying is done, so a client can't show it finishing when it didn't happen (or vice versa).
+        /// See ApplyServerPicker on the client side.
+        /// </summary>
+        protected override bool ServerEndsPickOnClients => true;
+
+        /// <summary>
         /// Attempts to plant a seed dragged and dropped into the planter.
         /// Validates that the seed matches the planter's conditions, so we can show correct feedback in the UI.
         /// </summary>
@@ -441,7 +459,7 @@ namespace Barotrauma.Items.Components
             if (!HasBeenPlaced) { return false; }
 
             // If a planting attempt is already in progress, it should be the one to finish, skip this one
-            if (IsPickInProgress) { return false; }
+            if (IsAnyPickInProgressOnItem) { return false; }
 
             // Normally the validation expects the item to be in the character's hands, but now we give it as an override
             SuitablePlantItem plantItem = GetSuitableItem(user, overridingItem: potentialGrowable);
@@ -481,6 +499,7 @@ namespace Barotrauma.Items.Components
         {
             if (potentialGrowable == null || user == null) { return false; }
             if (!HasBeenPlaced) { return false; }
+            if (IsAnyPickInProgressOnItem) { return false; }
             return !(GetSuitableItem(user, overridingItem: potentialGrowable).IsNull());
         }
         
@@ -491,21 +510,40 @@ namespace Barotrauma.Items.Components
         private bool StartUprootingOrPlanting(Character? character, SuitablePlantItem? knownSuitableSeed = null)
         {
             if (character == null) { return false; }
+            if (IsAnyPickInProgressOnItem) { return false; }
 
             pendingAction = PickerAction.UprootOrPlant;
 
             SuitablePlantItem plantItem = knownSuitableSeed ?? GetSuitableItem(character);
 
             PickingMsg = plantItem.IsNull() ? MsgUprooting : plantItem.ProgressBarMessage;
-            return base.Pick(character);
+            return StartTimedPick(character);
         }
 
         private bool StartEmptying(Character? character)
         {
             if (character == null) { return false; }
+            if (IsAnyPickInProgressOnItem) { return false; }
 
             pendingAction = PickerAction.EmptyPlanter;
             PickingMsg = MsgEmptying;
+            return StartTimedPick(character);
+        }
+
+        /// <summary>
+        /// Starts the timed (PickingTime > 0) pick, which runs the progress bar, and calls OnPicked when done.
+        /// Note: In MP, only clients request it, and the pick starts when the server reports it, same as with repairs.
+        /// That way a request the server will reject (eg. because someone else got there first) doesn't show a progress bar at all.
+        /// See ApplyServerPicker on the client side.
+        /// </summary>
+        private bool StartTimedPick(Character character)
+        {
+#if CLIENT
+            if (GameMain.NetworkMember is { IsClient: true } && PickingTime > 0.0f)
+            {
+                return false;
+            }
+#endif
             return base.Pick(character);
         }
         
@@ -565,7 +603,7 @@ namespace Barotrauma.Items.Components
 
         private bool HasAnythingToEmpty()
         {
-            return HasGrowables() || CurrentWater > 0f || Fertilizer > 0f || Salinity > 0f;
+            return CurrentWater > 0f || Fertilizer > 0f || Salinity > 0f;
         }
 
         /// <summary>
@@ -600,37 +638,28 @@ namespace Barotrauma.Items.Components
         }
 
         /// <summary>
-        /// Empties the planter by removing all growables (destroying them, not harvesting) and resetting water, fertilizer,
-        /// and salinity to the prefab values.
+        /// Empties the planter by resetting water, fertilizer and salinity to 0. Any plants and seeds stay in the planter.
         /// </summary>
         private bool EmptyPlanter(Character? character)
         {
-            bool hadAnyGrowable = GrowableSeeds.Any(s => s != null);
-            if (hadAnyGrowable)
+            bool hadAnythingToEmpty = HasAnythingToEmpty();
+            if (hadAnythingToEmpty)
             {
                 ApplyStatusEffects(ActionType.OnPicked, 1.0f, character);
             }
+            // Clients wait for the server to apply the reset and sync the values back
             if (GameMain.NetworkMember is { IsClient: true })
             {
-                return hadAnyGrowable;
+                return hadAnythingToEmpty;
             }
 
-            for (int i = 0; i < GrowableSeeds.Length; i++)
-            {
-                if (GrowableSeeds[i] is not Growable seed) { continue; }
-                container?.Inventory.RemoveItem(seed.Item);
-                Entity.Spawner?.AddItemToRemoveQueue(seed.Item);
-                GrowableSeeds[i] = null;
-            }
+            CurrentWater = 0f;
+            Fertilizer = 0f;
+            Salinity = 0f;
 
-            // Reset the live planter properties to the prefab starter values
-            SerializableProperty.DeserializeProperty(this, nameof(CurrentWater), originalElement);
-            SerializableProperty.DeserializeProperty(this, nameof(Fertilizer),   originalElement);
-            SerializableProperty.DeserializeProperty(this, nameof(Salinity),     originalElement);
-
-            if (hadAnyGrowable)
+            if (hadAnythingToEmpty && HasGrowables())
             {
-                // Treat as an uprooting for outpost reaction purposes, since the plants are destroyed either way
+                // Dumping the water/fertilizer of someone else's plants is treated like uprooting for outpost reaction purposes
                 HumanAIController.PlantUprooted(planter: item, offender: character);
             }
 
@@ -639,7 +668,7 @@ namespace Barotrauma.Items.Components
             ServerUpdateNow();
 #endif
 
-            return hadAnyGrowable;
+            return hadAnythingToEmpty;
         }
 
         public override void Update(float deltaTime, Camera cam)

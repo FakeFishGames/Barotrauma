@@ -192,5 +192,10 @@ public static class Tags
     public static readonly Identifier ProcedurallyGeneratedOutpostTag = "procedurallygenerated".ToIdentifier();
 
     public static readonly Identifier DisallowInfesting = "disallowinfesting".ToIdentifier();
+
+    /// <summary>
+    /// Represents e.g. a location with no faction - can be used in situations where let's say a condition requires a location to have no faction, rather than the faction not mattering.
+    /// </summary>
+    public static readonly Identifier NoFactionIdentifier = "None".ToIdentifier();
 }
 

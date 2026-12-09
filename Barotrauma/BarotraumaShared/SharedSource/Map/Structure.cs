@@ -112,7 +112,7 @@ namespace Barotrauma
         }
         public bool HasBody
         {
-            get { return Prefab.Body && !DisableCollision; }
+            get { return Prefab.Body && !DisableCollision && !IsDisabled; }
         }
 
         /// <summary>
@@ -1672,8 +1672,8 @@ namespace Barotrauma
         public override void SetDisabled(bool disabled)
         {
             base.SetDisabled(disabled);
-            DisableCollision = disabled;
-            if (Bodies == null && Prefab.Body && !disabled)
+            //note: don't touch DisableCollision here, it's a saved, user-configurable property (HasBody checks IsDisabled instead)
+            if (Bodies == null && HasBody)
             {
                 //bodies were not created (structure was initially disabled when loading),
                 //create them now that the structure is no longer disabled

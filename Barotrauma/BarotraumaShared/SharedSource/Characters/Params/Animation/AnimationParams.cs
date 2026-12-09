@@ -98,6 +98,21 @@ namespace Barotrauma
             }
             return base.Deserialize(element);
         }
+
+        protected override bool Serialize(XElement element = null)
+        {
+            if (!base.Serialize(element)) { return false; }
+            if (AnimationType is AnimationType.Run)
+            {
+                // The run animations use different defaults (see Deserialize), so these must always be saved.
+                // Otherwise a value set to the generic default would be omitted from the XML and replaced with the run default on load.
+                element ??= MainElement;
+                element.SetAttribute(nameof(ClimbSpeed), ClimbSpeed);
+                element.SetAttribute(nameof(ClimbStepHeight), ClimbStepHeight);
+                element.SetAttribute(nameof(SlideSpeed), SlideSpeed);
+            }
+            return true;
+        }
     }
 
     public abstract class SwimParams : AnimationParams
@@ -447,7 +462,7 @@ namespace Barotrauma
             return instance;
         }
 
-        public bool Serialize() => base.Serialize();
+        public bool Serialize() => Serialize(element: null);
         public bool Deserialize() => base.Deserialize();
 
         protected bool Load(ContentPath file, Identifier speciesName)

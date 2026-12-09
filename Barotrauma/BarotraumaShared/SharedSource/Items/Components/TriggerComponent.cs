@@ -77,6 +77,24 @@ namespace Barotrauma.Items.Components
 
         public PhysicsBody PhysicsBody { get; private set; }
 
+        /// <summary>
+        /// Non-sensor triggers act as hitboxes for items that don't have a body of their own (e.g. alien turrets and assembly device containers).
+        /// Returns the item if the fixture belongs to such a hitbox.
+        /// </summary>
+        public static Item GetTriggerComponentItem(Fixture fixture)
+        {
+            if (fixture?.Body?.UserData is TriggerComponent trigger && !fixture.IsSensor) { return trigger.Item; }
+            return null;
+        }
+
+        /// <summary>
+        /// Is the fixture a sensor belonging to a trigger component? Sensors (e.g. force fields of gravity spheres) shouldn't take hits or block weapons and tools.
+        /// </summary>
+        public static bool IsTriggerComponentSensor(Fixture fixture)
+        {
+            return fixture?.Body?.UserData is TriggerComponent && fixture.IsSensor;
+        }
+
         private float radius;
         [Editable, Serialize(0.0f, IsPropertySaveable.Yes)]
         public float Radius

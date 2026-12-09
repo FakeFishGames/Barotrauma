@@ -52,10 +52,17 @@ namespace Barotrauma
                         if (objectiveManager.GetFirstActiveObjective<AIObjectiveRescue>() == null)
                         {
                             charactersWithMinorInjuries.Add(target);
-                            character.Speak(TextManager.GetWithVariable("dialogignoreminorinjuries", "[targetname]", target.DisplayName).Value,
-                                delay: 1.0f,
-                                identifier: $"notreatableafflictions{target.DisplayName}".ToIdentifier(),
-                                minDurationBetweenSimilar: 10.0f);
+
+                            //if we're right at the beginning of the round, let's not report every character with minor injuries
+                            //this isn't really useful info except mid-round as characters get new injuries or when the bot is ordered to treat all characters
+                            //(so the player can tell why the bot isn't treating the character)
+                            if (GameMain.GameSession != null && GameMain.GameSession.RoundDuration > 5.0f)
+                            {
+                                character.Speak(TextManager.GetWithVariable("dialogignoreminorinjuries", "[targetname]", target.DisplayName).Value,
+                                    delay: 1.0f,
+                                    identifier: $"notreatableafflictions{target.DisplayName}".ToIdentifier(),
+                                    minDurationBetweenSimilar: 10.0f);
+                            }
                         }
                     }
                 }
@@ -145,7 +152,7 @@ namespace Barotrauma
             if (target == null || target.IsDead || target.Removed || target.InvisibleTimer > 0.0f) { return false; }
             if (target.IsInstigator) { return false; }
             if (target.IsPet) { return false; }
-            if (!HumanAIController.IsFriendly(character, target, onlySameTeam: true)) { return false; }
+            if (!HumanAIController.IsFriendly(character, target, onlySameTeam: true, ignorePacifiedCreatures: true)) { return false; }
             bool isBelowTreatmentThreshold;
             float vitalityFactor;
             if (character.AIController is HumanAIController humanAI)

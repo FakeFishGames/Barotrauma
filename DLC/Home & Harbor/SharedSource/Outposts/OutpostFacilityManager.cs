@@ -30,6 +30,8 @@ namespace HomeAndHarbor
                 if (item.GetRootInventoryOwner() is Character ownerCharacter) { continue; }
                 //plants only count when planted and alive (not e.g. seeds in a cabinet, or dead plants)
                 if (item.GetComponent<Growable>() is { } growable && !IsLivingPlant(item, growable)) { continue; }
+                //attachable devices (e.g. grow lights) only count when installed, not when stored in a container or lying loose
+                if (item.GetComponent<Holdable>() is { Attachable: true, Attached: false }) { continue; }
                 builder.TryGetValue(item.Prefab, out int itemCount);
                 builder[item.Prefab] = ++itemCount;
             }

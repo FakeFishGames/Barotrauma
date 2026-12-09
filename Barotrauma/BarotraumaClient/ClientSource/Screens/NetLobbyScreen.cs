@@ -5796,7 +5796,14 @@ namespace Barotrauma
                                    onUpdate: (f, component) =>
                                    {
                                        TimeSpan difference = waitUntilTime.ToUtcValue() - DateTime.UtcNow;
-                                       float seconds = (float)difference.TotalSeconds;
+                                       float seconds = Math.Max((float)difference.TotalSeconds, 0.0f);
+
+                                       //AFK clients don't join the round, so nothing else would close the warning when the round starts
+                                       if (seconds <= 0.0f && AFKSelected)
+                                       {
+                                           messageBox.Close();
+                                           return;
+                                       }
 
                                        progress.BarSize = seconds / (float)differenceFromStart.TotalSeconds;
 

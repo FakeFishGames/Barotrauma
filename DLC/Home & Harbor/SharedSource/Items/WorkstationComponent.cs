@@ -93,6 +93,13 @@ namespace HomeAndHarbor
             set;
         }
 
+        [Serialize(0, IsPropertySaveable.No, description: "How many oil-prone machines (powered, mechanically repaired) in the outpost stay clean while this workstation is staffed.")]
+        public int MachinesMaintained
+        {
+            get;
+            set;
+        }
+
         [Serialize(0f, IsPropertySaveable.No, description: "Base skill gain passed to ApplySkillGain() per world step. Note that this value does not mean skill point, but something much smaller. The actual skill level increase is baseGain / max(skillLevel, 15)^1.5. To determine sensible ballpark for values, see SkillSettings.xml for comparison. Zero disables skill gain.")]
         public float SkillIncreasePerWorldStep
         {

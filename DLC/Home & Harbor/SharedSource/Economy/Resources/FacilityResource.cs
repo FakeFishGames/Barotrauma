@@ -57,7 +57,7 @@ namespace HomeAndHarbor.Resources
             {
                 amount += facilityManager.GetCountByTag(tag) * ratio;
             }
-            return amount;
+            return Math.Max(MinAmount, amount);
         }
 
         public bool MatchesItemPrefab(ItemPrefab itemPrefab)

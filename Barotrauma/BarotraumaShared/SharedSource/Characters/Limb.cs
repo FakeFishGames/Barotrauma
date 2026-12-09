@@ -481,11 +481,13 @@ namespace Barotrauma
         private bool _hidden;
         public bool Hidden
         {
-            get => _hidden || Params.Hide || HiddenByProsthesis;
+            get => _hidden || Params.Hide || ReplacedByProsthesis;
             set => _hidden = value;
         }
-        
-        // Just a wrapper for Hidden, but both can be used via status effects, so it's not safe to remove it.
+
+        /// <summary>
+        /// Just a wrapper for Hidden, but both can be used via status effects, so it's not safe to remove it.
+        /// </summary>
         public bool Hide
         {
             get => Hidden;
@@ -493,9 +495,16 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Is the limb hidden because it's been replaced by a prosthesis?
+        /// Has the limb been replaced by a prosthesis?
         /// </summary>
-        public bool HiddenByProsthesis;
+        public bool ReplacedByProsthesis;
+
+        /// <summary>
+        /// Should the limb's own sprite be hidden? Unlike <see cref="Hidden"/>, ignores <see cref="ReplacedByProsthesis"/>:
+        /// prostheses hide the limb visually via the hidelimb attribute of their wearable sprites, same as any other wearable.
+        /// Allows e.g. prostheses with no sprite of their own to leave the original limb visible.
+        /// </summary>
+        public bool HideSprite => _hidden || Params.Hide;
 
         public Vector2 WorldPosition
         {

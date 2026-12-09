@@ -1064,7 +1064,7 @@ namespace Barotrauma
                         }
                         int availableQuantity = map.CurrentLocation.Stores[store.Key].Stock.Find(s => s.ItemPrefab == item.ItemPrefab)?.Quantity ?? 0;
                         int alreadyPurchasedQuantity = 
-                            CargoManager.GetBuyCrateItem(store.Key, item.ItemPrefab)?.Quantity ?? 0 +
+                            (CargoManager.GetBuyCrateItem(store.Key, item.ItemPrefab)?.Quantity ?? 0) +
                             CargoManager.GetPurchasedItemCount(store.Key, item.ItemPrefab);
                         item.Quantity = MathHelper.Clamp(item.Quantity, 0, availableQuantity - alreadyPurchasedQuantity);
                         CargoManager.ModifyItemQuantityInBuyCrate(store.Key, item.ItemPrefab, item.Quantity, sender);

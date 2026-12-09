@@ -419,7 +419,9 @@ namespace Barotrauma.Items.Components
         {
             base.AddToGUIUpdateList(order);
 
-            if (currentPlanterInfoPanel != null && Character.Controlled?.SelectedItem == null)
+            // Hidden while some other item's UI is open, but stays open while interacting with a planter
+            Item selectedItem = Character.Controlled?.SelectedItem;
+            if (currentPlanterInfoPanel != null && (selectedItem == null || selectedItem.GetComponent<Planter>() != null))
             {
                 currentPlanterInfoPanel.AddToGUIUpdateList();
 
@@ -453,21 +455,10 @@ namespace Barotrauma.Items.Components
                 currentPlanterInfoPanel = CreatePlanterInfoPanel(planter);
                 lastPlantCount = currentPlantCount;
             }
-            else
-            {
-                Vector2 screenPos = Screen.Selected.Cam.WorldToScreen(planter.Item.DrawPosition);
-                if (screenPos.X < GameMain.GraphicsWidth / 2)
-                {
-                    screenPos = new Vector2(GameMain.GraphicsWidth * 0.05f, GameMain.GraphicsHeight * 0.5f);
-                    currentPlanterInfoPanel.RectTransform.Pivot = Pivot.CenterLeft;
-                }
-                else
-                {
-                    screenPos = new Vector2(GameMain.GraphicsWidth * 0.95f, GameMain.GraphicsHeight * 0.5f);
-                    currentPlanterInfoPanel.RectTransform.Pivot = Pivot.CenterRight;
-                }
-                currentPlanterInfoPanel.RectTransform.AbsoluteOffset = screenPos.ToPoint();
-            }
+
+            // Always on the right side of the screen, regardless of where the planter is
+            currentPlanterInfoPanel.RectTransform.Pivot = Pivot.CenterRight;
+            currentPlanterInfoPanel.RectTransform.AbsoluteOffset = new Point((int)(GameMain.GraphicsWidth * 0.95f), (int)(GameMain.GraphicsHeight * 0.5f));
         }
 
         private GUIComponent CreatePlanterInfoPanel(Planter planter)
@@ -551,8 +542,8 @@ namespace Barotrauma.Items.Components
 
                 CreateLabeledValue("planter.info.status",
                     () => TextManager.Get(growable.Decayed ? "planter.info.status.decayed" :
-                            !growable.HasOptimalConditions(planter) ? "planter.info.status.notgrowing" :
-                                 growable.FullyGrown ? "planter.info.status.fullygrown" : "planter.info.status.growing"),
+                            growable.FullyGrown ? "planter.info.status.fullygrown" :
+                                !growable.HasOptimalConditions(planter) ? "planter.info.status.notgrowing" : "planter.info.status.growing"),
                     elementHeight, leftColumn);
 
                 CreateLabel(growable.GrownPlantName ?? "Unknown",

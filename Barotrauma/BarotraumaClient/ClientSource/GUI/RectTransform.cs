@@ -560,13 +560,17 @@ namespace Barotrauma
 
         /// <summary>
         /// GUICanvas children can get modified from a background thread (e.g. when a round is loaded asynchronously),
-        /// but GUICanvas.RefreshChildren processes them on the main thread -> modify them on the main thread to avoid modifying the list while enumerating it in another thread.
+        /// while the main thread may be enumerating them -> modify them inside GUICanvas.ChildListLock to avoid modifying the list while enumerating it in another thread.
         /// </summary>
         private static void ModifyChildList(RectTransform parent, Action<List<RectTransform>> modify)
         {
             if (parent is GUICanvas)
             {
-                CrossThread.RequestExecutionOnMainThread(() => modify(parent.children));
+                //lock instead of RequestExecutionOnMainThread: waiting for the main thread for every child made loading very slow
+                lock (GUICanvas.ChildListLock)
+                {
+                    modify(parent.children);
+                }
             }
             else
             {

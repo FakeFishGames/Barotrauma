@@ -687,7 +687,8 @@ namespace Barotrauma
                     leftMostLocation.IsGateBetweenBiomes = true;
                     Connections[i].Locked = true;
 
-                    if (leftMostLocation.Type.HasOutpost && campaign != null && gateFactions.Any())
+                    //assigned to non-outpost gates too: they're changed to outposts later, and ChangeType keeps the existing faction
+                    if (campaign != null && gateFactions.Any())
                     {
                         leftMostLocation.Faction = gateFactions[connectionsBetweenZones[leftZone].IndexOf(Connections[i]) % gateFactions.Count];
                     }
@@ -760,7 +761,7 @@ namespace Barotrauma
                     //(a mod might have some special "biome gate" location types that are meant just for the gate locations)
                     potentialGateLocationTypes.Where(lt => lt.AreaSettings.None(areaSettings => areaSettings.Commonness > 0.0f || areaSettings.HasCounts)).GetRandom(Rand.RandSync.ServerAndClient);
 
-                if (gateLocation == null)
+                if (gateLocationType == null)
                 {
                     DebugConsole.ThrowError($"Failed to find a suitable location type for a gate location at the end of the biome {gateLocation.Biome}.");
                     continue;

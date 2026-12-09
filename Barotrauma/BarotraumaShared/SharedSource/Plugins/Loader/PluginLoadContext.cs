@@ -45,6 +45,11 @@ namespace Barotrauma.Plugins
             string? assemblyPath = resolver.ResolveAssemblyToPath(assemblyName);
             if (assemblyPath != null)
             {
+                if (!PluginLoader.IsAllowedAssemblyPath(pluginInfoFile, assemblyPath)) 
+                { 
+                    return null; 
+                }
+
                 return LoadFromAssemblyPath(assemblyPath);
             }
 
@@ -56,6 +61,11 @@ namespace Barotrauma.Plugins
             string? libraryPath = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
             if (libraryPath != null)
             {
+                if (!PluginLoader.IsAllowedNativeLibraryPath(pluginInfoFile, libraryPath)) 
+                { 
+                    return IntPtr.Zero; 
+                }
+
                 return LoadUnmanagedDllFromPath(libraryPath);
             }
 

@@ -24,6 +24,11 @@ namespace Barotrauma
 
         public readonly AssemblyVerificationResult VerificationResult;
 
+        /// <summary>
+        /// Full paths of the files covered by the signature (empty unless <see cref="VerificationResult"/> is <see cref="AssemblyVerificationResult.Success"/>).
+        /// </summary>
+        public readonly IReadOnlySet<string> SignedFiles = new HashSet<string>();
+
         internal bool PromptWarning => VerificationResult is not AssemblyVerificationResult.Success && ContentPackageManager.GetApprovalStatus(this).Any(static s => s.Value != PluginApprovalStatus.Approved);
 
         private bool isLoaded;
@@ -74,7 +79,7 @@ namespace Barotrauma
                 notSyncedInMultiplayer = rootElement.GetAttributeBool(nameof(notSyncedInMultiplayer), false);
             }
 
-            VerificationResult = PluginLoader.CheckAssembliesSignature(contentPackage.Dir);
+            VerificationResult = PluginLoader.CheckAssembliesSignature(contentPackage.Dir, out SignedFiles);
         }
 
         public override void LoadFile()

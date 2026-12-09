@@ -81,8 +81,30 @@ namespace Barotrauma.Sounds
     public class SoundChannel : IDisposable
     {
         private const int STREAM_BUFFER_SIZE = 8820;
+
+        /// <summary>
+        /// Buffer size used for sounds streamed from a file (e.g. music). Much larger than <see cref="STREAM_BUFFER_SIZE"/>,
+        /// so the stream doesn't run dry and cut out if the streaming thread gets stalled for a moment (e.g. when a video starts playing).
+        /// 4 buffers of this size = ~1.6 seconds of 44.1 kHz stereo audio, compared to ~0.4 seconds with the default size.
+        /// Sounds filled by the network or a video use the smaller size to avoid adding latency.
+        /// </summary>
+        private const int RELIABLE_STREAM_BUFFER_SIZE = STREAM_BUFFER_SIZE * 4;
+
+        /// <summary>
+        /// How many <see cref="RELIABLE_STREAM_BUFFER_SIZE"/> buffers a single <see cref="UpdateStream"/> call may decode.
+        /// If the number is low (ie. just 1) the channel mutex is held for less time and the other streams sharing the update
+        /// thread need to wait a shorter time, which is useful esp. when a stream starts with an empty queue.
+        /// The update thread runs often enough (~10-15ms) to still fill stream buffers of these sizes reliably.
+        /// </summary>
+        private const int ReliableStreamBuffersFilledPerUpdate = 1;
+
         public const int StreamBufferCount = 4;
         private readonly short[] streamShortBuffer;
+
+        /// <summary>
+        /// If streamed from a file (rather than the network or a video), we can use the larger <see cref="RELIABLE_STREAM_BUFFER_SIZE"/>.
+        /// </summary>
+        private readonly bool isReliableFileStream;
 
         private string debugName = "SoundChannel";
 
@@ -390,11 +412,9 @@ namespace Barotrauma.Sounds
                 }
                 else
                 {
-                    float retVal;
-                    Monitor.Enter(mutex);
-                    retVal = streamAmplitude;
-                    Monitor.Exit(mutex);
-                    return retVal;
+                    // Note: No mutex needed, since reading a float is atomic, and the main thread reads this every frame (for dynamic range compression),
+                    // so it would otherwise wait for UpdateStream() to finish decoding.
+                    return streamAmplitude;
                 }
             }
         }
@@ -494,6 +514,7 @@ namespace Barotrauma.Sounds
 
             IsStream = sound.Stream;
             FilledByNetwork = sound is VoipSound;
+            isReliableFileStream = IsStream && sound.StreamsReliably && !FilledByNetwork;
             decayTimer = 0;
             streamSeekPos = 0; reachedEndSample = false;
             buffersToRequeue = StreamBufferCount;
@@ -562,7 +583,7 @@ namespace Barotrauma.Sounds
                             throw new Exception("Failed to set stream looping state: " + debugName + ", " + Al.GetErrorString(alError));
                         }
 
-                        streamShortBuffer = new short[STREAM_BUFFER_SIZE];
+                        streamShortBuffer = new short[isReliableFileStream ? RELIABLE_STREAM_BUFFER_SIZE : STREAM_BUFFER_SIZE];
 
                         streamBuffers = new uint[StreamBufferCount];
                         unqueuedBuffers = new uint[StreamBufferCount];
@@ -746,7 +767,7 @@ namespace Barotrauma.Sounds
 
                     buffersToRequeue += unqueuedBufferCount;
 
-                    int iterCount = buffersToRequeue;
+                    int iterCount = isReliableFileStream ? Math.Min(buffersToRequeue, ReliableStreamBuffersFilledPerUpdate) : buffersToRequeue;
                     for (int k = 0; k < iterCount; k++)
                     {
                         int index = queueStartIndex;
@@ -784,7 +805,7 @@ namespace Barotrauma.Sounds
                         else if (Sound.StreamsReliably)
                         {
                             streamSeekPos += readSamples * 2;
-                            if (readSamples * 2 < STREAM_BUFFER_SIZE)
+                            if (readSamples * 2 < buffer.Length)
                             {
                                 if (looping)
                                 {

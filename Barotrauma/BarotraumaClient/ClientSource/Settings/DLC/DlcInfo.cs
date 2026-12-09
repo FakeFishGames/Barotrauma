@@ -7,10 +7,10 @@ using Steamworks.Data;
 
 namespace Barotrauma
 {
-    public readonly struct DlcInfo(string name, string description, AppId appId, string iconPath, bool hasContentPackage)
+    public readonly struct DlcInfo(string name, LocalizedString description, AppId appId, string iconPath, bool hasContentPackage)
     {
         public readonly string Name = name;
-        public readonly string Description = description;
+        public readonly LocalizedString Description = description;
         public readonly AppId AppId = appId;
         public readonly bool HasContentPackage = hasContentPackage;
 
@@ -83,7 +83,9 @@ namespace Barotrauma
             foreach (XElement element in doc.Elements())
             {
                 string name = element.GetAttributeString("name", string.Empty);
-                string description = element.GetAttributeString("description", string.Empty);
+                // Prefer the localized text, fall back to a raw (non-localized) description if defined
+                LocalizedString description = TextManager.Get(element.GetAttributeString("descriptiontag", string.Empty))
+                    .Fallback(element.GetAttributeString("description", string.Empty));
                 string iconPath = element.GetAttributeString("iconpath", string.Empty);
                 uint appIdInt = element.GetAttributeUInt("appid", 0);
                 bool hasContentPackage = element.GetAttributeBool("hascontentpackage", false);

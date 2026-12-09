@@ -32,7 +32,11 @@ public partial class InfestableVentComponent : ItemComponent, IDrawableComponent
     [Serialize(defaultValue: 30, IsPropertySaveable.No, description: "Stops this vent from spawning new pests while the total number of alive pests spawned by all vents is at this limit.")]
     public int MaxPestsGlobal { get; set; }
 
-    public bool CanBeInfested => !item.HasTag(Tags.DisallowInfesting) && !item.NonInteractable;
+    public bool CanBeInfested =>
+        !item.HasTag(Tags.DisallowInfesting) &&
+        !item.NonInteractable &&
+        //wet rooms (e.g. flooded rooms/docking ports) can't be infested
+        item.CurrentHull is not { IsWetRoom: true };
 
     private const float InfestationSendDelay = 5f;
 

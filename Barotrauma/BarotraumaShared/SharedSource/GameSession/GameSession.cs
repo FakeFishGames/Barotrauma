@@ -88,7 +88,7 @@ namespace Barotrauma
 
         public float RoundDuration
         {
-            get; private set;
+            get; set;
         }
 
         public double TimeSpentCleaning, TimeSpentPainting;
@@ -686,7 +686,7 @@ namespace Barotrauma
 
                 if (Submarine.AnotherMainSub == null && GameMode is PvPMode)
                 { 
-                    Submarine.AnotherMainSub = new Submarine(EnemySubInfo);
+                    Submarine.AnotherMainSub = new Submarine(EnemySubInfo ?? SubmarineInfo);
                 }
                 foreach (Mission mission in GameMode.Missions)
                 {
@@ -1003,8 +1003,9 @@ namespace Barotrauma
                         //times visited == 1 means we're visiting for the first time, as the value will have been incremented by this point
                         level.StartLocation.TimesVisited <= 1 &&
                         //other locations of this type must not have been visited
+                        //(checking TimesVisited instead of Visited, because the location may have been visited before it changed to this type, see EnableDescendantsSpreadingAction)
                         GameMain.GameSession?.Map is { } map &&
-                        map.Locations.Where(l => l != level.StartLocation && l.Type == level.StartLocation.Type).All(l => !l.Visited);
+                        map.Locations.Where(l => l != level.StartLocation && l.Type == level.StartLocation.Type).All(l => l.TimesVisited == 0);
 
                     bool refuseAutoDocking =
                         level.Type == LevelData.LevelType.Outpost &&

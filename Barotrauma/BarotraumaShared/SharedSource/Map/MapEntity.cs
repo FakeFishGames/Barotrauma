@@ -957,6 +957,9 @@ namespace Barotrauma
             for (int i = 0; i < entities.Count; i++)
             {
                 if (entities[i] is not Item item1 || item1.Prefab.MaxStackSize <= 1 || item1.body is not { Enabled: true }) { continue; }
+                //hidden items (e.g. wires hidden by the sub designer) shouldn't get merged with visible ones,
+                //otherwise picking up the visible item would pick up the hidden ones too
+                if (item1.IsHidden) { continue; }
                 itemsInStack.Clear();
                 itemsInStack.Add(item1);
                 for (int j = i + 1; j < entities.Count; j++)
@@ -964,6 +967,7 @@ namespace Barotrauma
                     if (entities[j] is not Item item2) { continue; }
                     if (item1.Prefab != item2.Prefab) { continue; }
                     if (item2.body is not { Enabled: true }) { continue; }
+                    if (item2.IsHidden) { continue; }
                     if (item2.DroppedStack.Any()) { continue; }
                     if (Math.Abs(item1.Position.X - item2.Position.X) > MaxDist) { continue; }
                     if (Math.Abs(item1.Position.Y - item2.Position.Y) > MaxDist) { continue; }

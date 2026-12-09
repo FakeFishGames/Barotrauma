@@ -440,10 +440,18 @@ namespace Barotrauma
             get
             {
                 return Character.Controlled != null &&
-                  !Character.Controlled.HasSelectedAnyItem &&
+                  (!Character.Controlled.HasSelectedAnyItem || IsOnlyPlanterPanelOpen(Character.Controlled)) &&
                   CharacterHealth.OpenHealthWindow == null &&
                   DraggingItems.Any();
             }
+        }
+
+        private static bool IsOnlyPlanterPanelOpen(Character character)
+        {
+            return
+                character.SelectedSecondaryItem == null &&
+                character.SelectedItem is { } selectedItem &&
+                selectedItem.ActiveHUDs.Any(hud => hud is Planter);
         }
 
         public static readonly List<Item> doubleClickedItems = new List<Item>();
@@ -1289,8 +1297,6 @@ namespace Barotrauma
                 {
                     if (selectedPlanter.TryPlantItem(DraggingItems.First(), Character.Controlled))
                     {
-                        // Close the panel so the picking coroutine isn't immediately cancelled (same as with uprooting)
-                        Character.Controlled.SelectedItem = null;
                         SoundPlayer.PlayUISound(GUISoundType.PickItem);
                     }
                     // Either way, claim the drop so an incompatible item is "returned" back where it came from instead of dropping on the floor

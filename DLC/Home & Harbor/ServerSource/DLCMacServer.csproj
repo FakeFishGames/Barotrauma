@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.28.1.0</Version>
+    <Version>1.29.3.1</Version>
     <AssemblyName>HomeAndHarborServer</AssemblyName>
     <Authors>FakeFish, Undertow Games</Authors>
     <OutputPath>..\..\..\Barotrauma\bin\$(Configuration)Mac\$(TargetFramework)\DLC\Home &amp; Harbor\Mac</OutputPath>

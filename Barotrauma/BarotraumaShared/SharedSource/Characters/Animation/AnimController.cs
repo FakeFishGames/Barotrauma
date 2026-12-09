@@ -415,6 +415,50 @@ namespace Barotrauma
         }
 
         /// <summary>
+        /// Makes the character reach for the item they're in the middle of a timed pick for, for the whole duration of the pick.
+        /// Note: Done in UpdateAnim rather than in the WaitForPick coroutine. Coroutines run after the physics step, so things like the hand target and the crouching would get reset.
+        /// </summary>
+        protected void UpdateTimedPickReach()
+        {
+            if (character.PickingComponent is not { } pickingComponent) { return; }
+            Item pickingItem = pickingComponent.Item;
+
+            // Items that are grabbed when selected get the same hand position as when selected,
+            // and the character is steered to face and approach it unless they're trying to move
+            bool grabsItem = pickingItem.Prefab.GrabWhenSelected && pickingItem.body is not { Enabled: true };
+
+            // A small upward hand motion that repeats once per second, to show the character working on the item
+            Vector2 handMoveAmount = new Vector2(0.0f, 100.0f) * ((pickingComponent.PickingElapsedSeconds / 10.0f) % 0.1f);
+            UpdateUseItem(
+                allowMovement: !character.IsClimbing && (!grabsItem || IsPlayerTryingToMove()),
+                grabsItem ? GetGrabHandWorldPos(pickingItem) : pickingItem.WorldPosition,
+                handMoveAmount);
+        }
+
+        /// <summary>
+        /// Where the hand goes when grabbing an item.
+        /// </summary>
+        protected Vector2 GetGrabHandWorldPos(Item item)
+        {
+            // Half an arm length below the item's center
+            Vector2 handWorldPos = item.WorldPosition - Vector2.UnitY * ConvertUnits.ToDisplayUnits(ArmLength / 2);
+            // ...but not below its bottom edge
+            handWorldPos.Y = Math.Max(handWorldPos.Y, item.WorldRect.Y - item.WorldRect.Height);
+            return handWorldPos;
+        }
+
+        /// <summary>
+        /// Is the character trying to move? Only looks at the input keys, so always false for bots.
+        /// </summary>
+        protected bool IsPlayerTryingToMove()
+        {
+            bool moving = character.IsKeyDown(InputType.Left) || character.IsKeyDown(InputType.Right);
+            // Up/down only counts in water or when climbing
+            moving |= (character.InWater || character.IsClimbing) && (character.IsKeyDown(InputType.Up) || character.IsKeyDown(InputType.Down));
+            return moving;
+        }
+
+        /// <summary>
         /// Makes the character do an animation that represents using/repairing some item (putting their hand on it and optionally doing some movement with the hand).
         /// </summary>
         /// <param name="allowMovement">Is the character allowed to move to get closer to the item if needed?</param>
@@ -457,19 +501,28 @@ namespace Barotrauma
 
             if (!character.Enabled) { return; }
 
-            Vector2 handSimPos = ConvertUnits.ToSimUnits(handWorldPos + handMoveAmount);
+            Vector2 handSimPos = ConvertUnits.ToSimUnits(handWorldPos);
             if (character.Submarine != null)
             {
                 handSimPos -= character.Submarine.SimPosition;
             }
 
             Vector2 refPos = rightShoulder?.WorldAnchorA ?? leftShoulder?.WorldAnchorA ?? MainLimb.SimPosition;
-            Vector2 diff = handSimPos - refPos;
-            float dist = diff.Length();
             float maxDist = ArmLength * 0.9f;
-            if (dist > maxDist)
+            // Clamp to the arm's reach both before and after adding the extra hand movement. Clamping only after would mostly cancel out the movement
+            // when the target is not in front of the face, when an upward/downward movement points along the already extended arm.
+            handSimPos = ClampToReach(handSimPos);
+            handSimPos = ClampToReach(handSimPos + ConvertUnits.ToSimUnits(handMoveAmount));
+
+            Vector2 ClampToReach(Vector2 targetSimPos)
             {
-                handSimPos = refPos + diff / dist * maxDist;
+                Vector2 diff = targetSimPos - refPos;
+                float dist = diff.Length();
+                if (dist > maxDist)
+                {
+                    return refPos + diff / dist * maxDist;
+                }
+                return targetSimPos;
             }
 
             var leftHand = GetLimb(LimbType.LeftHand);

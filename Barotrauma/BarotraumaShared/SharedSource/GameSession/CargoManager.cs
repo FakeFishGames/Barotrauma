@@ -146,6 +146,45 @@ namespace Barotrauma
 
         public const int MaxQuantity = 100;
 
+        /// <summary>
+        /// Maximum number of stores a client can include in a single purchase/sell list.
+        /// </summary>
+        public const int MaxStoresPerItemList = 32;
+
+        /// <summary>
+        /// Maximum total number of entries a client can include in a single purchase list (across all stores).
+        /// </summary>
+        public const int MaxPurchasedItemEntriesPerList = 5000;
+
+        /// <summary>
+        /// Maximum total number of sold items a client can include in a single sold item list (across all stores).
+        /// </summary>
+        public const int MaxSoldItemsPerList = 10000;
+
+        /// <summary>
+        /// Checks whenever the current cargo item lists are within the limits for what the server accepts
+        /// </summary>
+        private static bool CanAddEntries<T>(Dictionary<Identifier, List<T>> items, Identifier storeIdentifier, int maxEntries, int newEntryCount = 1)
+        {
+#if CLIENT
+            if (GameMain.Client == null) 
+            { 
+                return true; 
+            }
+
+            bool isNewStore = !items.ContainsKey(storeIdentifier);
+            if (isNewStore && items.Count >= MaxStoresPerItemList)
+            {
+                return false;
+            }
+
+            int currentEntryCount = items.Values.Sum(storeItems => storeItems.Count);
+            return currentEntryCount + newEntryCount <= maxEntries;
+#else
+            return true;
+#endif
+        }
+
         public Dictionary<Identifier, List<PurchasedItem>> ItemsInBuyCrate { get; } = new Dictionary<Identifier, List<PurchasedItem>>();
         public Dictionary<Identifier, List<PurchasedItem>> ItemsInSellCrate { get; } = new Dictionary<Identifier, List<PurchasedItem>>();
         public Dictionary<Identifier, List<PurchasedItem>> ItemsInSellFromSubCrate { get; } = new Dictionary<Identifier, List<PurchasedItem>>();
@@ -274,6 +313,7 @@ namespace Barotrauma
             }
             else if (changeInQuantity > 0)
             {
+                if (!CanAddEntries(ItemsInBuyCrate, storeIdentifier, MaxPurchasedItemEntriesPerList)) { return; }
                 GetBuyCrateItems(storeIdentifier, create: true).Add(new PurchasedItem(itemPrefab, changeInQuantity, client));
             }
             OnItemsInBuyCrateChanged?.Invoke(this);
@@ -281,6 +321,16 @@ namespace Barotrauma
 
         public void ModifyItemQuantityInSubSellCrate(Identifier storeIdentifier, ItemPrefab itemPrefab, int changeInQuantity, Client client = null)
         {
+            if (changeInQuantity > 0 && 
+                !CanAddEntries(
+                    items: SoldItems, 
+                    storeIdentifier: storeIdentifier, 
+                    maxEntries: MaxSoldItemsPerList, 
+                    newEntryCount: ItemsInSellFromSubCrate.Values.Sum(storeItems => storeItems.Sum(item => item.Quantity)) + changeInQuantity)) 
+            { 
+                return; 
+            }
+            
             if (GetSubCrateItem(storeIdentifier, itemPrefab) is { } item)
             {
                 item.Quantity += changeInQuantity;
@@ -291,6 +341,7 @@ namespace Barotrauma
             }
             else if (changeInQuantity > 0)
             {
+                if (!CanAddEntries(ItemsInSellFromSubCrate, storeIdentifier, MaxPurchasedItemEntriesPerList)) { return; }
                 GetSubCrateItems(storeIdentifier, create: true).Add(new PurchasedItem(itemPrefab, changeInQuantity, client));
             }
             OnItemsInSellFromSubCrateChanged?.Invoke(this);
@@ -300,6 +351,8 @@ namespace Barotrauma
         {
             var store = Location?.GetStore(storeIdentifier);
             if (store == null) { return; }
+            if (!CanAddEntries(PurchasedItems, storeIdentifier, MaxPurchasedItemEntriesPerList, itemsToPurchase.Count)) { return; }
+
             var itemsPurchasedFromStore = GetPurchasedItems(storeIdentifier, create: true);
             // Check all the prices before starting the transaction to make sure the modifiers stay the same for the whole transaction
             var buyValues = GetBuyValuesAtCurrentLocation(storeIdentifier, itemsToPurchase.Select(i => i.ItemPrefab));

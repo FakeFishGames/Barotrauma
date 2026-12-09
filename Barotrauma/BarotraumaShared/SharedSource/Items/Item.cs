@@ -1244,6 +1244,14 @@ namespace Barotrauma
 
         public readonly HashSet<ItemPrefab> AvailableSwaps = new HashSet<ItemPrefab>();
 
+        private const string PreviousSwapStateElementName = "PreviousSwapState";
+
+        /// <summary>
+        /// The editable component properties of the items this item has been swapped from (directly or through a chain of swaps), keyed by item prefab identifier.
+        /// Used to restore customized properties (e.g. a deconstructor's deconstruction speed) if the item is swapped back to one of those items.
+        /// </summary>
+        private readonly Dictionary<Identifier, XElement> previousSwapStates = new Dictionary<Identifier, XElement>();
+
         public override string ToString()
         {
             return (Name.IsNullOrEmpty() ? Prefab.Identifier : Name) + " (ID: " + ID + ")";
@@ -1432,6 +1440,8 @@ namespace Barotrauma
                     case "skillrequirementhint":
                     case "hidelinkedentity":
                     case "hidelinkedentities":
+                    //catalog entry defined in the item itself, handled by the catalog (see ItemCatalog in the Home & Harbor DLC)
+                    case "catalogitem":
                         break;
                     case "attackoverride":
                         AttackOverride = new Attack(subElement, Name + ", AttackOverride", this);
@@ -1636,6 +1646,7 @@ namespace Barotrauma
         /// by setting the serialized properties of the target components. Only meant to be called when an item is swapped to this one
         /// (see <see cref="Replace"/> and <see cref="Load"/>), so the overrides don't affect items that were placed in the sub normally.
         /// Done after the values of the previous item have been transferred, so the override takes priority.
+        /// Must be done before upgrades are applied, because the upgrades use the current values as the original values they're calculated from.
         /// Not network synced, because it's deterministic and run on both the server and clients.
         /// </summary>
         private void ApplySwappableParameterOverrides()
@@ -1669,6 +1680,125 @@ namespace Barotrauma
                         Prefab.ContentPackage);
                 }
             }
+        }
+
+        /// <summary>
+        /// Creates an element containing the values of the editable properties of the item's components,
+        /// which can be restored with <see cref="RestorePreviousSwapState"/> if the item is swapped to something else and later back to this type of item.
+        /// </summary>
+        private XElement CreateSwapState()
+        {
+            XElement stateElement = new XElement(PreviousSwapStateElementName, new XAttribute("identifier", Prefab.Identifier));
+            foreach (ItemComponent ic in components)
+            {
+                XElement componentElement = new XElement(ic.Name);
+                SerializableProperty.SerializeProperties(ic, componentElement);
+                //only keep the editable properties, the rest are runtime state we don't want to restore
+                foreach (XAttribute attribute in componentElement.Attributes().ToList())
+                {
+                    if (ic.SerializableProperties.TryGetValue(attribute.NameAsIdentifier(), out SerializableProperty property) &&
+                        property.GetAttribute<Editable>() != null)
+                    {
+                        continue;
+                    }
+                    attribute.Remove();
+                }
+                //upgrades modify the property values directly, so store the values without the upgrades applied
+                //(otherwise the upgrades would get applied on top of the already-upgraded values when the state is restored)
+                foreach (XAttribute attribute in componentElement.Attributes())
+                {
+                    if (TryGetValueWithoutUpgrades(ic, attribute.NameAsIdentifier(), out object originalValue))
+                    {
+                        attribute.SetValue(Convert.ToString(originalValue, CultureInfo.InvariantCulture));
+                    }
+                }
+                //components without any editable properties are kept too, so the components can be matched by order like when loading the item
+                stateElement.Add(componentElement);
+            }
+            return stateElement;
+        }
+
+        /// <summary>
+        /// Upgrades modify the property values directly. Returns the value the property had before any upgrades were applied, if it's been upgraded.
+        /// </summary>
+        private bool TryGetValueWithoutUpgrades(ItemComponent ic, Identifier propertyName, out object originalValue)
+        {
+            foreach (Upgrade upgrade in Upgrades)
+            {
+                if (!upgrade.TargetComponents.TryGetValue(ic, out PropertyReference[] propertyRefs)) { continue; }
+                foreach (PropertyReference propertyRef in propertyRefs)
+                {
+                    //if multiple upgrades affect the same property, the first one has the value before any upgrades
+                    if (propertyRef.Name == propertyName && propertyRef.OriginalValue != null)
+                    {
+                        originalValue = propertyRef.OriginalValue;
+                        return true;
+                    }
+                }
+            }
+            originalValue = null;
+            return false;
+        }
+
+        /// <summary>
+        /// Creates a copy of the save element of an item that's being swapped to another item (see <see cref="Load"/>),
+        /// with the upgraded values reverted to the values before the upgrades.
+        /// Otherwise the upgraded values would get transferred to the new item, and the upgrades applied again on top of them.
+        /// </summary>
+        private static ContentXElement CreateSwappedItemElement(ContentXElement element)
+        {
+            XElement swappedElement = new XElement(element.Element);
+            List<XElement> upgradeElements = swappedElement.GetChildElements("upgrade").ToList();
+            foreach (XElement componentElement in swappedElement.Elements())
+            {
+                foreach (XAttribute attribute in componentElement.Attributes())
+                {
+                    //upgrades save the values before the upgrades, if multiple upgrades affect the same property, the first one has the value before any upgrades
+                    string originalValue = upgradeElements
+                        .Select(upgradeElement => upgradeElement.GetChildElement(componentElement.Name.ToString())?.GetChildElement(attribute.Name.ToString()))
+                        .FirstOrDefault(e => e != null)?
+                        .GetAttributeString("value", null);
+                    if (originalValue != null) { attribute.Value = originalValue; }
+                }
+            }
+            return new ContentXElement(element.ContentPackage, swappedElement);
+        }
+
+        /// <summary>
+        /// Passes the swap states this item has stored, and the current state of this item, to the item replacing this one.
+        /// </summary>
+        private void TransferSwapStates(Item newItem)
+        {
+            foreach (var (identifier, stateElement) in previousSwapStates)
+            {
+                newItem.previousSwapStates[identifier] = stateElement;
+            }
+            newItem.previousSwapStates[Prefab.Identifier] = CreateSwapState();
+        }
+
+        /// <summary>
+        /// Restores the editable properties of the item's components from the state stored when an item of this type was previously swapped to something else.
+        /// Should be done before transferring the properties from the item being replaced, so the transferred values take priority.
+        /// </summary>
+        /// <returns>True if there was a stored state to restore.</returns>
+        private bool RestorePreviousSwapState()
+        {
+            if (!previousSwapStates.Remove(Prefab.Identifier, out XElement stateElement)) { return false; }
+
+            List<ItemComponent> unrestoredComponents = new List<ItemComponent>(components);
+            foreach (XElement componentElement in stateElement.Elements())
+            {
+                ItemComponent component = unrestoredComponents.Find(c => c.Name == componentElement.Name.ToString());
+                if (component == null) { continue; }
+                unrestoredComponents.Remove(component);
+                foreach (XAttribute attribute in componentElement.Attributes())
+                {
+                    if (!component.SerializableProperties.TryGetValue(attribute.NameAsIdentifier(), out SerializableProperty property)) { continue; }
+                    if (property.GetAttribute<Editable>() == null) { continue; }
+                    property.TrySetValue(component, attribute.Value);
+                }
+            }
+            return true;
         }
 
         partial void InitProjSpecific();
@@ -3110,6 +3240,7 @@ namespace Barotrauma
                 {
                     foreach (var wire in connection.Wires)
                     {
+                        if (wire.Item == this) { continue; }
                         wire.Item.SetDisabled(disabled);
                     }
                 }
@@ -4481,7 +4612,12 @@ namespace Barotrauma
         /// Set this if the clients don't know about the item (=have no entity with the ID) yet so the property events get deferred,
         /// then call <see cref="FlushPendingLoadedPropertyEvents"/> when they do. Otherwise the client missing the entities will break the game.
         /// </param>
-        public static Item Load(ContentXElement element, Submarine submarine, IdRemap idRemap, bool deferPropertyEvents = false)
+        /// <param name="deferAlwaysContainedItemSpawns">
+        /// Set this if the caller restores the item's contained items itself after loading, then call <see cref="ItemContainer.SpawnDeferredAlwaysContainedItems"/>
+        /// on each container once they're restored.
+        /// Otherwise SpawnWithId fills the containers first and the saved items no longer fit.
+        /// </param>
+        public static Item Load(ContentXElement element, Submarine submarine, IdRemap idRemap, bool deferPropertyEvents = false, bool deferAlwaysContainedItemSpawns = false)
         {
             string name = element.GetAttribute("name").Value;
             Identifier identifier = element.GetAttributeIdentifier("identifier", Identifier.Empty);
@@ -4597,8 +4733,22 @@ namespace Barotrauma
                 isItemSwap &&
                 element.Elements().Count(e => e.Name.ToString() == nameof(LightComponent)) != item.components.Count(c => c.Name == nameof(LightComponent));
 
+            foreach (var stateElement in element.GetChildElements(PreviousSwapStateElementName))
+            {
+                Identifier stateIdentifier = stateElement.GetAttributeIdentifier("identifier", Identifier.Empty);
+                if (stateIdentifier.IsEmpty) { continue; }
+                //just copy the element so we don't keep the whole document alive
+                item.previousSwapStates[stateIdentifier] = new XElement(stateElement.Element);
+            }
+
+            bool restoringPreviousSwapState = isItemSwap && item.RestorePreviousSwapState();
+            item.previousSwapStates.Remove(prefab.Identifier);
+
             List<ItemComponent> unloadedComponents = new List<ItemComponent>(item.components);
-            foreach (var subElement in element.Elements())
+            //when swapping, the upgrades are added after the component values have been finalized (see below)
+            List<Upgrade> swappedUpgrades = new List<Upgrade>();
+            //when swapping, the element is the old item's, so load the values without the old item's upgrades (they're applied again below)
+            foreach (var subElement in (isItemSwap ? CreateSwappedItemElement(element) : element).Elements())
             {
                 switch (subElement.Name.ToString().ToLowerInvariant())
                 {
@@ -4609,7 +4759,14 @@ namespace Barotrauma
                             int level = subElement.GetAttributeInt("level", 1);
                             if (upgradePrefab != null)
                             {
-                                item.AddUpgrade(new Upgrade(item, upgradePrefab, level, isItemSwap ? null : subElement));
+                                if (isItemSwap)
+                                {
+                                    swappedUpgrades.Add(new Upgrade(item, upgradePrefab, level, saveElement: null));
+                                }
+                                else
+                                {
+                                    item.AddUpgrade(new Upgrade(item, upgradePrefab, level, subElement));
+                                }
                             }
                             else
                             {
@@ -4623,6 +4780,9 @@ namespace Barotrauma
                             item.StatManager.Load(subElement);
                             break;
                         }
+                    case "previousswapstate":
+                        //already loaded above
+                        break;
                     default:
                         {
                             if (skipSwappedLights && subElement.Name.ToString() == nameof(LightComponent)) { continue; }
@@ -4632,6 +4792,20 @@ namespace Barotrauma
                             unloadedComponents.Remove(component);
                             break;
                         }
+                }
+            }
+            if (isItemSwap)
+            {
+                //the upgrades take the current values of the properties as their original values (there are no saved original values when swapping),
+                //so the overrides need to be applied first. Otherwise the overrides would replace the upgraded values,
+                //and the upgrades would revert the overrides the next time the item is loaded.
+                if (!restoringPreviousSwapState)
+                {
+                    item.ApplySwappableParameterOverrides();
+                }
+                foreach (Upgrade upgrade in swappedUpgrades)
+                {
+                    item.AddUpgrade(upgrade);
                 }
             }
             if (usePrefabValues && !isItemSwap)
@@ -4709,8 +4883,6 @@ namespace Barotrauma
                     }*/
                 }
                 item.PurchasedNewSwap = false;
-
-                item.ApplySwappableParameterOverrides();
             }
 
             Version savedVersion = submarine?.Info.GameVersion;
@@ -4755,6 +4927,7 @@ namespace Barotrauma
             foreach (ItemComponent component in item.components)
             {
                 if (component.Parent != null && component.InheritParentIsActive) { component.IsActive = component.Parent.IsActive; }
+                if (deferAlwaysContainedItemSpawns && component is ItemContainer itemContainer) { itemContainer.DeferAlwaysContainedItemSpawns = true; }
                 component.OnItemLoaded();
             }
 
@@ -4859,6 +5032,9 @@ namespace Barotrauma
                 containerToSpawnIn.IsActive = true;
             }
 
+            TransferSwapStates(newItem);
+            bool restoredPreviousSwapState = newItem.RestorePreviousSwapState();
+
             foreach (ItemComponent originalComponent in components)
             {
                 var originalComponents = components.Where(c => c.GetType() == originalComponent.GetType()).ToList();
@@ -4875,12 +5051,19 @@ namespace Barotrauma
                 {
                     if (originalProperty.Value.OverridePrefabValues || originalProperty.Value.GetAttribute<Editable>() is { TransferToSwappedItem: true })
                     {
-                        newComponent.SerializableProperties[originalProperty.Key].TrySetValue(newComponent, originalProperty.Value.GetValue(originalComponent));
+                        //upgrades aren't transferred to the new item, so don't transfer the upgraded value either
+                        object value = TryGetValueWithoutUpgrades(originalComponent, originalProperty.Key, out object originalValue) ?
+                            Convert.ChangeType(originalValue, originalProperty.Value.PropertyType, CultureInfo.InvariantCulture) :
+                            originalProperty.Value.GetValue(originalComponent);
+                        newComponent.SerializableProperties[originalProperty.Key].TrySetValue(newComponent, value);
                     }
                 }
             }
 
-            newItem.ApplySwappableParameterOverrides();
+            if (!restoredPreviousSwapState)
+            {
+                newItem.ApplySwappableParameterOverrides();
+            }
 
             foreach (MapEntity linked in linkedTo)
             {
@@ -5074,6 +5257,16 @@ namespace Barotrauma
             }
 
             statManager?.Save(element);
+
+            foreach (XElement stateElement in previousSwapStates.Values)
+            {
+                element.Add(new XElement(stateElement));
+            }
+            //the swap is applied when the sub is loaded, store the current state so it can be restored if the item is swapped back to this one later
+            if (PendingItemSwap != null)
+            {
+                element.Add(CreateSwapState());
+            }
 
             element.Add(new XAttribute("conditionpercentage", ConditionPercentage.ToString("G", CultureInfo.InvariantCulture)));
 

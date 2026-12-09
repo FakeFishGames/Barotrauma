@@ -497,6 +497,21 @@ namespace Barotrauma.Networking
                         return false;
                     }
                     break;
+                case (byte)FileTransferType.Mod:
+                    if (!fileName.EndsWith(ModReceiver.Extension, StringComparison.OrdinalIgnoreCase))
+                    {
+                        errorMessage = $"Wrong file extension in ''{fileName}''! (Expected {ModReceiver.Extension})";
+                        return false;
+                    }
+                    // The mod is extracted into a folder named after the file (minus the extension), so names like "...barodir.gz"
+                    // would make the mod name be just "..", which would cause it to be extracted into "TempMods_Download/..", allowing
+                    // you to overwrite game files! Disallow this by throwing an error if the mod name ends up being just dots.
+                    if (fileName.RemoveFromEnd(ModReceiver.Extension, StringComparison.OrdinalIgnoreCase).All(c => c == '.' || char.IsWhiteSpace(c)))
+                    {
+                        errorMessage = $"Invalid mod file name ''{fileName}''";
+                        return false;
+                    }
+                    break;
             }
 
             return true;

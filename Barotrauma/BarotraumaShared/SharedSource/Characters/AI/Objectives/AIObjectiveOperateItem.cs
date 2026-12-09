@@ -17,7 +17,7 @@ namespace Barotrauma
         protected override bool AllowInAnySub => true;
         protected override bool RequireOneHandAvailable => true;
         protected override bool AllowOutsideSubmarine => component?.AIOperateAllowedOutside ?? false;
-        public override bool PrioritizeIfSubObjectivesActive => component is Reactor or Turret;
+        public override bool PrioritizeIfSubObjectivesActive => component is ReactorBase or Turret;
 
         private readonly ItemComponent component, controller;
         private readonly Entity operateTarget;
@@ -120,7 +120,7 @@ namespace Barotrauma
                     }
                     return Priority;
                 }
-                var reactor = component.Item.GetComponent<Reactor>();
+                var reactor = component.Item.GetComponent<ReactorBase>();
                 if (reactor != null)
                 {
                     if (!isOrder)
@@ -185,7 +185,7 @@ namespace Barotrauma
                     {
                         float value = CumulatedDevotion + (AIObjectiveManager.LowestOrderPriority * PriorityModifier);
                         const float max = AIObjectiveManager.LowestOrderPriority - 1;
-                        if (reactor is { PowerOn: true, FissionRate: > 1 } && Option == "powerup")
+                        if (reactor is Reactor { PowerOn: true, FissionRate: > 1 } && Option == "powerup")
                         {
                             // Already on, no need to operate.
                             value = 0;

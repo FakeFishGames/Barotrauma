@@ -453,6 +453,7 @@ namespace Barotrauma.Items.Components
                     ignoreSensors: false,
                     customPredicate: (Fixture f) =>
                     {
+                        if (TriggerComponent.IsTriggerComponentSensor(f)) { return false; }
                         if (f.IsSensor || f.CollisionCategories == Physics.CollisionRepairableWall)
                         {
                             if (RepairThroughHoles && f.Body?.UserData is Structure) { return false; }
@@ -474,7 +475,8 @@ namespace Barotrauma.Items.Components
                 hitCharacters.Clear();
                 foreach (Body body in hitBodies)
                 {
-                    Type bodyType = body.UserData?.GetType();
+                    //trigger hitboxes should block the ray the same way as the item itself would
+                    Type bodyType = body.UserData is TriggerComponent ? typeof(Item) : body.UserData?.GetType();
                     if (!RepairThroughWalls && bodyType != null && bodyType != lastHitType)
                     {
                         //stop the ray if it already hit a door/wall and is now about to hit some other type of entity
@@ -521,6 +523,7 @@ namespace Barotrauma.Items.Components
                     customPredicate: (Fixture f) =>
                     {
                         if (f.Body?.UserData is Gap) { return false; }
+                        if (TriggerComponent.IsTriggerComponentSensor(f)) { return false; }
                         if (f.IsSensor || f.CollisionCategories == Physics.CollisionRepairableWall)
                         {
                             if (RepairThroughHoles && f.Body?.UserData is Structure) { return false; }
@@ -530,7 +533,7 @@ namespace Barotrauma.Items.Components
                         if (f.Body?.UserData is VineTile && !(FireDamage > 0)) { return false; }
                         if (item.StaticFixtures.Contains(f)) { return false; }
 
-                        if (f.Body?.UserData is Item targetItem)
+                        if ((f.Body?.UserData as Item ?? TriggerComponent.GetTriggerComponentItem(f)) is Item targetItem)
                         {
                             if (!HitItems) { return false; }
                             if (HitBrokenDoors)
@@ -780,9 +783,15 @@ namespace Barotrauma.Items.Components
                 FixCharacterProjSpecific(user, deltaTime, targetLimb.character);
                 return true;
             }
-            else if (targetBody.UserData is Barotrauma.Item or Holdable)
+            else if (targetBody.UserData is Barotrauma.Item or Holdable or TriggerComponent)
             {
-                Item targetItem = targetBody.UserData is Holdable holdable ? holdable.Item : (Item)targetBody.UserData;
+                //sensor triggers are filtered out when picking the bodies, so any trigger here is a hitbox of the item
+                Item targetItem = targetBody.UserData switch
+                {
+                    Holdable holdable => holdable.Item,
+                    TriggerComponent trigger => trigger.Item,
+                    _ => (Item)targetBody.UserData
+                };
                 if (!HitItems || !targetItem.IsInteractable(user)) { return false; }
 
                 prevDoorStuck = targetItem.GetComponent<Door>()?.Stuck ?? 0.0f;
@@ -791,11 +800,12 @@ namespace Barotrauma.Items.Components
                 var levelResource = targetItem.GetComponent<LevelResource>();
                 if (levelResource != null && levelResource.Attached &&
                     levelResource.RequiredItems.Any() &&
-                    levelResource.HasRequiredItems(user, addMessage: false))
+                    (SelfMatchesRequiredItems(levelResource) || levelResource.HasRequiredItems(user, addMessage: false)))
                 {
+                    //user can be null if the tool isn't operated by a character (e.g. turret-mounted cutters)
                     float addedDetachTime = deltaTime *
                         DeattachSpeed *
-                        (1f + user.GetStatValue(StatTypes.RepairToolDeattachTimeMultiplier)) * 
+                        (1f + (user?.GetStatValue(StatTypes.RepairToolDeattachTimeMultiplier) ?? 0f)) *
                         (1f + item.GetQualityModifier(Quality.StatType.RepairToolDeattachTimeMultiplier));
                     levelResource.DeattachTimer += addedDetachTime;
 #if CLIENT
@@ -811,6 +821,13 @@ namespace Barotrauma.Items.Components
 #endif
                     FixItemProjSpecific(user, deltaTime, targetItem, showProgressBar: false);
                     return true;
+                }
+
+                //does this item itself match the requirements of the levelresource
+                bool SelfMatchesRequiredItems(LevelResource levelResource)
+                {
+                    if (!levelResource.RequiredItems.TryGetValue(RelatedItem.RelationType.Equipped, out List<RelatedItem> requiredItems)) { return false; }
+                    return requiredItems.Any(ri => ri.MatchesItem(item));
                 }
 
                 if (targetItem.Prefab.DamagedByRepairTools) 

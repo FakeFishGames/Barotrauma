@@ -28,6 +28,7 @@ namespace Barotrauma
         private GUIImage listBackground;
         private GUITickBox transferItemsTickBox;
         private GUITextBlock itemTransferInfoBlock;
+        private GUITextBlock noSubsAvailableText;
 
         private readonly List<SubmarineInfo> subsToShow;
         private readonly SubmarineDisplayContent[] submarineDisplays = new SubmarineDisplayContent[submarinesPerPage];
@@ -242,6 +243,31 @@ namespace Barotrauma
             }
 
             selectedSubmarineIndicator = new GUICustomComponent(new RectTransform(Point.Zero, submarineHorizontalGroup.RectTransform), onDraw: (sb, component) => DrawSubmarineIndicator(sb, component.Rect)) { IgnoreLayoutGroups = true, CanBeFocused = false };
+
+            noSubsAvailableText = new GUITextBlock(new RectTransform(Vector2.One, submarineHorizontalGroup.RectTransform, Anchor.Center),
+                TextManager.Get("shipyardnosubsavailable"),
+                font: GUIStyle.SubHeadingFont,
+                textAlignment: Alignment.Center,
+                wrap: true)
+            {
+                IgnoreLayoutGroups = true,
+                CanBeFocused = false
+            };
+            UpdateNoSubsAvailableText();
+        }
+
+        private void UpdateNoSubsAvailableText()
+        {
+            bool noSubsToShow = purchaseService && subsToShow.Count == 0;
+            if (noSubsAvailableText != null)
+            {
+                noSubsAvailableText.Visible = noSubsToShow;
+            }
+            foreach (var display in submarineDisplays)
+            {
+                if (display.Background == null) { continue; }
+                display.Background.Visible = !noSubsToShow;
+            }
         }
 
         private void UpdatePaging()
@@ -357,7 +383,8 @@ namespace Barotrauma
             for (int i = 0; i < submarineDisplays.Length; i++)
             {
                 SubmarineInfo subToDisplay = GetSubToDisplay(submarineIndex);
-                SubmarineDisplayContent display = submarineDisplays[i];
+                //ref, because SubmarineDisplayContent is a struct: modifying a copy wouldn't update DisplayedSubmarine in the array
+                ref SubmarineDisplayContent display = ref submarineDisplays[i];
                 if (subToDisplay == null)
                 {
                     display.SubmarineImage.Sprite = null;
@@ -465,6 +492,8 @@ namespace Barotrauma
 
                 submarineIndex++;
             }
+
+            UpdateNoSubsAvailableText();
 
             if (subsToShow.Count == 0)
             {
@@ -709,8 +738,9 @@ namespace Barotrauma
             SelectSubmarine(null, Rectangle.Empty);
             if (pageChangeDirection < 0 && currentPage > 1) currentPage--;
             if (pageChangeDirection > 0 && currentPage < pageCount) currentPage++;
-            browseLeftButton.Enabled = currentPage > 1;
-            browseRightButton.Enabled = currentPage < pageCount;
+            //browse buttons don't exist if there's only one page
+            if (browseLeftButton != null) { browseLeftButton.Enabled = currentPage > 1; }
+            if (browseRightButton != null) { browseRightButton.Enabled = currentPage < pageCount; }
 
             RefreshSubmarineDisplay(false);
         }

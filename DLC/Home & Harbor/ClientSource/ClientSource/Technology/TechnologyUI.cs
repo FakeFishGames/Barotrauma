@@ -372,7 +372,19 @@ internal sealed class TechnologyUI : IDisposable
     }
 
     private static RichString GetTierLabel(TechnologyTier tier, bool isUnlocked)
-        => RichString.Rich(TextManager.GetWithVariable("technologytier.requirement", "[requirement]", $"‖color:{(isUnlocked ? "gui.green" : "gui.red")}‖{tier.UnlockText}‖color:end‖"));
+    {
+        LocalizedString label = TextManager.GetWithVariable("technologytier.requirement", "[requirement]", $"‖color:{(isUnlocked ? "gui.green" : "gui.red")}‖{tier.UnlockText}‖color:end‖");
+        // Research requirements are only validated between rounds, so players can shuffle dweller assignments around without
+        // having to reselect the research target even if its requirements are temporarily not met.
+        // Let's just remind them to keep someone assigned or research will stop.
+        if (!isUnlocked &&
+            Manager.ActiveResearch is { IsFinished: false } activeResearch &&
+            activeResearch.Prefab.Tier == tier.Identifier)
+        {
+            label += $"\n‖color:gui.red‖{TextManager.Get("technologytier.activeresearchtierlocked")}‖color:end‖";
+        }
+        return RichString.Rich(label);
+    }
 
     private void ApplyButtonActions()
     {
@@ -597,7 +609,7 @@ internal sealed class TechnologyUI : IDisposable
                     if (Manager.ActiveResearch is { IsFinished: true })
                     {
                         Manager.ClearActiveResearch();
-                        RecreateFrames();
+                        RecreateFramesAndTierLabels();
                         Manager.ClientSync();
                         OutpostManagementUI.Instance?.OutpostOverviewUI?.Refresh();
                     }
@@ -606,7 +618,7 @@ internal sealed class TechnologyUI : IDisposable
                         GUI.AskForConfirmation(TextManager.Get("warning"), TextManager.Get("technology.cancelresearchwarning"), onConfirm: () =>
                         {
                             Manager.ClearActiveResearch();
-                            RecreateFrames();
+                            RecreateFramesAndTierLabels();
                             Manager.ClientSync();
                             OutpostManagementUI.Instance?.OutpostOverviewUI?.Refresh();
                         });
@@ -638,7 +650,7 @@ internal sealed class TechnologyUI : IDisposable
                         GUI.AskForConfirmation(TextManager.Get("warning"), TextManager.Get("technology.activeresearchwarning"), onConfirm: () =>
                         {
                             Manager.SelectActiveResearch(prefab);
-                            RecreateFrames();
+                            RecreateFramesAndTierLabels();
                             Manager.ClientSync();
                             OutpostManagementUI.Instance?.OutpostOverviewUI?.Refresh();
                         });

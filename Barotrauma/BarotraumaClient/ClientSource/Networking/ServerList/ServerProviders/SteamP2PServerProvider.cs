@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -24,7 +24,9 @@ namespace Barotrauma
         }
 
         private object? queryRef = null;
-        
+
+        private const int MaxRequests = 25;
+
         protected override void RetrieveServersImpl(Action<ServerInfo> onServerDataReceived, Action onQueryCompleted)
         {
             if (!SteamManager.IsInitialized)
@@ -40,19 +42,27 @@ namespace Barotrauma
             
             Steamworks.Data.LobbyQuery lobbyQuery = Steamworks.SteamMatchmaking.CreateLobbyQuery()
                 .FilterDistanceWorldwide()
+                .OrderByNear("playercount", 1000)
+                // Exclude lobbies without a lobby owner
+                .WithoutKeyValue("lobbyowner", "")
                 .WithMaxResults(50);
             // Steamworks is unable to retrieve more than 50 lobbies per request
             // (see https://partner.steamgames.com/doc/features/multiplayer/matchmaking#3)
-            // To work around this, we'll make up to 10 requests, asking to ignore
+            // To work around this, we'll make up to MaxRequests requests, asking to ignore
             // all previous results in each subsequent request.
             #warning TODO: do something less horrible here?
-            
+
             int requestCount = 0;
             HashSet<SteamId> retrieved = new HashSet<SteamId>();
 
             void startQuery()
             {
-                if (requestCount >= 10) { return; }
+                if (requestCount >= MaxRequests)
+                {
+                    DebugConsole.Log($"Steam lobby query stopped after {MaxRequests} requests ({retrieved.Count} lobbies retrieved)");
+                    onQueryCompleted();
+                    return;
+                }
                 requestCount++;
                 TaskPool.Add($"LobbyQuery.RequestAsync ({requestCount})", lobbyQuery.RequestAsync(), onRequestComplete);
             }

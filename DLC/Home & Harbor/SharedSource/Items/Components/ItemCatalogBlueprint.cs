@@ -154,6 +154,17 @@ namespace HomeAndHarbor
                 }
             }
 
+            //catalog items defined in the items themselves (these override the ones defined in the catalog, same as in ItemCatalog)
+            foreach ((ItemPrefab itemToPlace, ContentXElement catalogElement) in ItemCatalog.GetCatalogItemElementsDefinedInItems(catalogItemPrefab))
+            {
+                itemCatalogItemIdentifiers.Add(itemToPlace.Identifier);
+
+                if (itemToPlace.Identifier == ItemToPlaceIdentifier)
+                {
+                    catalogItem = new ItemCatalog.CatalogItem(parent: null!, category: null!, new ContentXElement(null, catalogElement.Element), itemToPlace);
+                }
+            }
+
             if (catalogItem == null)
             {
                 DebugConsole.ThrowError($"Failed to find a matching {nameof(ItemCatalog.CatalogItem)} with identifier {ItemToPlaceIdentifier} in {catalogItemPrefab.Name}");

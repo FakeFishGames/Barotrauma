@@ -335,20 +335,48 @@ namespace Barotrauma
         {
             var items = new Dictionary<Identifier, List<PurchasedItem>>();
             byte storeCount = msg.ReadByte();
+#if SERVER
+            if (storeCount > CargoManager.MaxStoresPerItemList)
+            {
+                throw new MalformedDataException($"Failed to read purchased items: received {storeCount} stores (max {CargoManager.MaxStoresPerItemList}).");
+            }
+            int totalItemCount = 0;
+            var receivedItems = new HashSet<(Identifier itemId, bool deliverImmediately)>();
+#endif
             for (int i = 0; i < storeCount; i++)
             {
                 Identifier storeId = msg.ReadIdentifier();
-                items.Add(storeId, new List<PurchasedItem>());
                 UInt16 itemCount = msg.ReadUInt16();
+#if SERVER
+                if (items.ContainsKey(storeId))
+                {
+                    throw new MalformedDataException($"Failed to read purchased items: received store \"{storeId}\" multiple times.");
+                }
+                totalItemCount += itemCount;
+                if (totalItemCount > CargoManager.MaxPurchasedItemEntriesPerList)
+                {
+                    throw new MalformedDataException($"Failed to read purchased items: received too many items ({totalItemCount}, max {CargoManager.MaxPurchasedItemEntriesPerList}).");
+                }
+                receivedItems.Clear();
+#endif
+                var storeItems = new List<PurchasedItem>();
+                items.Add(storeId, storeItems);
                 for (int j = 0; j < itemCount; j++)
                 {
                     Identifier itemId = msg.ReadIdentifier();
                     bool deliverImmediately = msg.ReadBoolean();
+                    int quantity = msg.ReadRangedInteger(0, CargoManager.MaxQuantity);
 #if SERVER
+                    if (!receivedItems.Add((itemId, deliverImmediately)))
+                    {
+                        throw new MalformedDataException($"Failed to read purchased items: received item \"{itemId}\" multiple times in store \"{storeId}\".");
+                    }
+
+                    // Ignore items that don't exist instead of creating PurchasedItems for them
+                    if (!ItemPrefab.Prefabs.ContainsKey(itemId)) { continue; }
                     if (!AllowImmediateItemDelivery(sender)) { deliverImmediately = false; }
 #endif
-                    int quantity = msg.ReadRangedInteger(0, CargoManager.MaxQuantity);
-                    items[storeId].Add(new PurchasedItem(itemId, quantity, sender) { DeliverImmediately = deliverImmediately });
+                    storeItems.Add(new PurchasedItem(itemId, quantity, sender) { DeliverImmediately = deliverImmediately });
                 }
             }
             return items;
@@ -376,11 +404,31 @@ namespace Barotrauma
         {
             var soldItems = new Dictionary<Identifier, List<SoldItem>>();
             byte storeCount = msg.ReadByte();
+#if SERVER
+            if (storeCount > CargoManager.MaxStoresPerItemList)
+            {
+                throw new MalformedDataException($"Failed to read sold items: received {storeCount} stores (max {CargoManager.MaxStoresPerItemList}).");
+            }
+            int totalItemCount = 0;
+#endif
             for (int i = 0; i < storeCount; i++)
             {
                 Identifier storeId = msg.ReadIdentifier();
-                soldItems.Add(storeId, new List<SoldItem>());
                 UInt16 itemCount = msg.ReadUInt16();
+#if SERVER
+                if (soldItems.ContainsKey(storeId))
+                {
+                    throw new MalformedDataException($"Failed to read sold items: received store \"{storeId}\" multiple times.");
+                }
+
+                totalItemCount += itemCount;
+
+                if (totalItemCount > CargoManager.MaxSoldItemsPerList)
+                {
+                    throw new MalformedDataException($"Failed to read sold items: received too many items ({totalItemCount}, max {CargoManager.MaxSoldItemsPerList}).");
+                }
+#endif
+                soldItems.Add(storeId, new List<SoldItem>());
                 for (int j = 0; j < itemCount; j++)
                 {
                     Identifier prefabId = msg.ReadIdentifier();
@@ -388,7 +436,11 @@ namespace Barotrauma
                     bool removed = msg.ReadBoolean();
                     byte sellerId = msg.ReadByte();
                     byte origin = msg.ReadByte();
-                    soldItems[storeId].Add(new SoldItem(ItemPrefab.Prefabs[prefabId], itemId, removed, sellerId, (SoldItem.SellOrigin)origin));
+                    if (!ItemPrefab.Prefabs.TryGet(prefabId, out var prefab))
+                    {
+                        throw new MalformedDataException($"Failed to read sold items: item prefab \"{prefabId}\" not found (store \"{storeId}\").");
+                    }
+                    soldItems[storeId].Add(new SoldItem(prefab, itemId, removed, sellerId, (SoldItem.SellOrigin)origin));
                 }
             }
             return soldItems;

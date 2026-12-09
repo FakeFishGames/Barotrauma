@@ -209,6 +209,8 @@ namespace Barotrauma
             if (character.IsOnPlayerTeam && item.Submarine.Info.IsOutpost) { return false; }
             if (!IsAllowedInSubmarine(item.Submarine, character, allowInAnySub: false, allowInFriendlySubs: false)) { return false; }
             if (!character.Submarine.IsEntityFoundOnThisSub(item, includingConnectedSubs: true, allowDifferentType: true)) { return false; }
+            //a planter in a sub but outside its hulls can't be reached (e.g. one that was left outside an outpost module, see OutpostBuilder.RefreshEntitiesInModules)
+            if (item.CurrentHull == null) { return false; }
 
             if (item.GetComponent<Planter>() is not Planter planter)
             {

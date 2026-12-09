@@ -1812,8 +1812,26 @@ namespace Barotrauma
 
         public void InheritFrom(ItemPrefab parent)
         {
-            ConfigElement = originalElement.CreateVariantXML(parent.ConfigElement, CheckXML);
+            ConfigElement = ResolveOwnTexturePaths(originalElement).CreateVariantXML(parent.ConfigElement, CheckXML);
             ParseConfigElement(parent);
+
+            // Relative texture file names (e.g. texture="sprite.png") are resolved relative to the parent's folder, so that sprites inherited from the parent work.
+            // That's wrong for textures the variant defines itself, since those are relative to the variant's own file, so convert them to full paths before merging.
+            ContentXElement ResolveOwnTexturePaths(ContentXElement element)
+            {
+                XElement copy = new XElement(element.Element);
+                string ownFolder = Path.GetDirectoryName(ContentFile.Path);
+                foreach (XElement descendant in copy.DescendantsAndSelf())
+                {
+                    if (!descendant.DoesAttributeReferenceFileNameAlone("texture")) { continue; }
+                    string fileName = descendant.GetAttributeString("texture", "");
+                    string ownPath = $"{ownFolder}/{fileName}".CleanUpPath();
+                    // Fallback to the old behavior if we can't find the texture file
+                    if (!File.Exists(ownPath)) { continue; }
+                    descendant.TrySetAttributeValue("texture", ownPath);
+                }
+                return new ContentXElement(element.ContentPackage, copy);
+            }
 
             void CheckXML(XElement originalElement, XElement variantElement, XElement result)
             {

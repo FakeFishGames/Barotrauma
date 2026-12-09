@@ -491,6 +491,22 @@ namespace Barotrauma
             return 1 - ((1 - resistance) * abilityResistanceMultiplier);
         }
 
+        /// <summary>
+        /// Total damage of the afflictions in the attack result after the resistances provided by afflictions and talents (see <see cref="GetResistance"/>).
+        /// <see cref="AttackResult.Damage"/> only takes the limb's and armor's damage modifiers into account, because the resistances are applied when the afflictions get added to the character.
+        /// </summary>
+        public float GetDamageAfterResistances(AttackResult attackResult, LimbType limbType)
+        {
+            if (attackResult.Afflictions == null) { return attackResult.Damage; }
+            float damage = 0.0f;
+            foreach (Affliction affliction in attackResult.Afflictions)
+            {
+                float resistance = GetResistance(affliction.Prefab, limbType);
+                damage += affliction.GetVitalityDecrease(null, affliction.Strength * (1.0f - resistance));
+            }
+            return damage;
+        }
+
         public float GetStatValue(StatTypes statType)
         {
             float value = 0f;
@@ -1520,7 +1536,7 @@ namespace Barotrauma
             }
 
             healthElement.Add(new XAttribute("severedjoints", 
-                string.Join(',', Character.AnimController.LimbJoints.Where(l => l.IsSevered || l.LimbA.HiddenByProsthesis || l.LimbB.HiddenByProsthesis).Select(l => Character.AnimController.LimbJoints.IndexOf(l)))));
+                string.Join(',', Character.AnimController.LimbJoints.Where(l => l.IsSevered || l.LimbA.ReplacedByProsthesis || l.LimbB.ReplacedByProsthesis).Select(l => Character.AnimController.LimbJoints.IndexOf(l)))));
 
         }
 

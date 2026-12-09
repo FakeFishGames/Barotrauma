@@ -582,6 +582,7 @@ namespace Barotrauma
                 }                
             }
 
+            int mainTrackIndex = 0;
             int noiseLoopIndex = 1;
 
             updateMusicTimer -= deltaTime;
@@ -593,7 +594,6 @@ namespace Barotrauma
                     GameMain.GameSession.EventManager.MusicIntensity * 100.0f : 0.0f;
 
                 IEnumerable<BackgroundMusic> suitableMusic = GetSuitableMusicClips(currentMusicType, currentIntensity);
-                int mainTrackIndex = 0;
                 if (suitableMusic.None())
                 {
                     targetMusic[mainTrackIndex] = null;
@@ -614,7 +614,10 @@ namespace Barotrauma
                     }
                     else
                     {
-                        targetMusic[mainTrackIndex] = suitableMusic.GetRandomUnsynced();
+                        // Prefer a different track than the previous one (if there are other options)
+                        targetMusic[mainTrackIndex] =
+                            suitableMusic.GetRandomUnsynced(m => m != currentMusic[mainTrackIndex]) ??
+                            suitableMusic.GetRandomUnsynced();
                     }
                 }
 
@@ -768,7 +771,12 @@ namespace Barotrauma
                             musicChannel[i].StreamSeekPos =
                                 (int)(musicChannel[i].MaxStreamSeekPos * Rand.Range(0.0f, 1.0f, Rand.RandSync.Unsynced));
                         }
-                        musicChannel[i].Looping = true;
+
+                        musicChannel[i].Looping = 
+                            i != mainTrackIndex ||
+                            // Loop if it's a default sound (deliberately keeps one track for the whole round)
+                            currentMusic[i].Type == SoundManager.SoundCategoryDefault || 
+                            musicClips.Count(m => m.Type == currentMusic[i].Type) <= 1;
                     }
                 }
                 else
@@ -776,6 +784,11 @@ namespace Barotrauma
                     //playing something, lerp volume up
                     if (musicChannel[i] == null || !musicChannel[i].IsPlaying)
                     {
+                        if (musicChannel[i] is { Looping: false })
+                        {
+                            ForceMusicUpdate();
+                            continue;
+                        }
                         musicChannel[i]?.Dispose();
                         musicChannel[i] = currentMusic[i].Sound.Play(0.0f, i == noiseLoopIndex ? SoundManager.SoundCategoryDefault : SoundManager.SoundCategoryMusic);
                         musicChannel[i].Looping = true;

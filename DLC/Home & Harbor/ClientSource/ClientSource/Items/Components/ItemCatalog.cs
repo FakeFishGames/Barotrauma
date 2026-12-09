@@ -32,7 +32,10 @@ namespace HomeAndHarbor
             private GUIButton? buyButton;
             private GUITextBlock? restrictionsText;
 
-            private bool updatedAtLeastOnce = false;
+            /// <summary>
+            /// Set when a refresh was skipped because the item was outside view, so it gets refreshed as soon as it scrolls into view
+            /// </summary>
+            public bool RefreshPending { get; private set; } = true;
 
             public void CreateGUI(GUIListBox list)
             {
@@ -133,8 +136,13 @@ namespace HomeAndHarbor
                 {
                     OnClicked = (_, _) =>
                     {
-                        EventEditorScreen.AskForConfirmation(TextManager.Get("upgrades.purchaseprompttitle"), TextManager.GetWithVariable("catalog.confirmdescription", "[itemname]", itemToPlace.Name), () =>
+                        catalog.purchaseConfirmation?.Close();
+                        catalog.purchaseConfirmation = EventEditorScreen.AskForConfirmation(TextManager.Get("upgrades.purchaseprompttitle"), TextManager.GetWithVariable("catalog.confirmdescription", "[itemname]", itemToPlace.Name), () =>
                         {
+                            catalog.purchaseConfirmation = null;
+                            //the round may have ended (or the character died) while the dialog was open
+                            if (catalog.item.Removed || Character.Controlled is not { Removed: false }) { return true; }
+
                             catalog.item.CreateClientEvent(catalog, new CatalogEventDataClient(this));
                             Purchase(Character.Controlled);
                             new GUIMessageBox("", TextManager.Get("catalog.purchasemessage"), Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame);
@@ -172,23 +180,19 @@ namespace HomeAndHarbor
                 }
             }
 
-            public void UpdateGUI(bool forceRefresh, IEnumerable<Item> allItems)
+            public void UpdateGUI(IEnumerable<Item> allItems)
             {
-                if (!updatedAtLeastOnce)
-                {
-                    forceRefresh = true;
-                }
-
                 //don't refresh if the frame of the item is currently outside view
-                if (!forceRefresh && frame != null)
+                if (frame != null)
                 {
-                    if (frame.Rect.Y > frame.Parent.Rect.Bottom || frame.Rect.Bottom < frame.Parent.Rect.Y)
+                    if (!frame.Visible || frame.Rect.Y > frame.Parent.Rect.Bottom || frame.Rect.Bottom < frame.Parent.Rect.Y)
                     {
+                        RefreshPending = true;
                         return;
                     }
                 }
 
-                updatedAtLeastOnce = true;
+                RefreshPending = false;
 
                 buyButton!.Enabled = CanBePurchased(Character.Controlled, availableResources: allItems);
 
@@ -297,13 +301,27 @@ namespace HomeAndHarbor
         private GUITickBox? materialsAvailableOnlyTickBox;
         private GUIListBox? itemList;
 
+        private GUIMessageBox? purchaseConfirmation;
+
         /// <summary>
         /// When set, we force an update of all the catalog items, checking whether the player 
         /// has all the materials for them and enabling the "purchase" button accordingly
         /// </summary>
         private bool forceRefreshAllCatalogItems;
 
+        /// <summary>
+        /// The items found during the last full refresh, used for refreshing the catalog items that scroll into view between full refreshes
+        /// </summary>
+        private IEnumerable<Item>? cachedAllItems;
+
         partial void InitProjectSpecific(ContentXElement element) => CreateGUI();
+
+        partial void RemoveProjectSpecific()
+        {
+            //don't leave the confirmation dialog open if the catalog is removed (e.g. at the end of the round)
+            purchaseConfirmation?.Close();
+            purchaseConfirmation = null;
+        }
 
         protected override void CreateGUI()
         {
@@ -345,9 +363,9 @@ namespace HomeAndHarbor
             };
             foreach (CatalogCategory category in categories)
             {
-                GUIButton categoryButton = new(new RectTransform(new Point(buttonSize), categoryButtonContainer.RectTransform), style: $"ItemCatalogCategory.{category.Identifier}")
+                GUIButton categoryButton = new(new RectTransform(new Point(buttonSize), categoryButtonContainer.RectTransform), style: GetCategoryButtonStyle(category))
                 {
-                    ToolTip = TextManager.Get($"catalog.{category.Identifier}"),
+                    ToolTip = GetCategoryName(category),
                     OnClicked = (GUIButton button, object obj) =>
                     {
                         showOnlyCategory = category;
@@ -401,7 +419,7 @@ namespace HomeAndHarbor
                 }
 
                 var categoryText = new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), itemList.Content.RectTransform, Anchor.TopLeft),
-                    TextManager.Get($"catalog.{category.Identifier}"), textColor: GUIStyle.Green, textAlignment: Alignment.CenterLeft, font: GUIStyle.SubHeadingFont, wrap: true)
+                    GetCategoryName(category), textColor: GUIStyle.Green, textAlignment: Alignment.CenterLeft, font: GUIStyle.SubHeadingFont, wrap: true)
                 {
                     UserData = category,
                     Padding = new Vector4(GUI.IntScale(20)),
@@ -452,6 +470,29 @@ namespace HomeAndHarbor
             UpdateFilter();
         }
 
+        /// <summary>
+        /// Placeholder style for categories that don't have their own style configured (e.g. custom categories defined in modded items)
+        /// </summary>
+        private const string FallbackCategoryButtonStyle = "CategoryButton.Misc";
+
+        private static string GetCategoryButtonStyle(CatalogCategory category)
+        {
+            string style = $"ItemCatalogCategory.{category.Identifier}";
+            if (GUIStyle.GetComponentStyle(style) == null)
+            {
+                return FallbackCategoryButtonStyle;
+            }
+            return style;
+        }
+
+        /// <summary>
+        /// Name of the category, or the plain identifier if there's no text configured for it (e.g. custom categories defined in modded items)
+        /// </summary>
+        private static LocalizedString GetCategoryName(CatalogCategory category)
+        {
+            return TextManager.Get($"catalog.{category.Identifier}").Fallback(category.Identifier.Value);
+        }
+
         public override void Equip(Character character)
         {
             base.Equip(character);
@@ -464,11 +505,19 @@ namespace HomeAndHarbor
 
             if (Timing.TotalTimeUnpaused > guiRefreshTime + 1 || forceRefreshAllCatalogItems)
             {
-                IEnumerable<Item> allItems = CargoManager.FindAllItemsOnPlayerAndAllowedSubs(Character.Controlled);
-                catalogItems.ForEach(catalogueItem => catalogueItem.UpdateGUI(forceRefreshAllCatalogItems, allItems));
-                UpdateFilter(allItems);
+                cachedAllItems = CargoManager.FindAllItemsOnPlayerAndAllowedSubs(Character.Controlled);
+                catalogItems.ForEach(catalogueItem => catalogueItem.UpdateGUI(cachedAllItems));
+                UpdateFilter(cachedAllItems);
                 guiRefreshTime = Timing.TotalTimeUnpaused;
                 forceRefreshAllCatalogItems = false;
+            }
+            else if (cachedAllItems != null)
+            {
+                //refresh items that were outside view during the last refresh if they've scrolled into view
+                foreach (CatalogItem catalogItem in catalogItems)
+                {
+                    if (catalogItem.RefreshPending) { catalogItem.UpdateGUI(cachedAllItems); }
+                }
             }
         }
 
@@ -481,7 +530,7 @@ namespace HomeAndHarbor
             if (Timing.TotalTime > lastItemHighlightRefresh)
             {
                 cachedhighlightedItems.Clear();
-                cachedhighlightedItems.AddRange(character.Submarine.GetItems(false).Where(CanBeReclaimed));
+                cachedhighlightedItems.AddRange(character.Submarine.GetItems(false).Where(it => CanBeReclaimed(it)));
                 lastItemHighlightRefresh = Timing.TotalTime + 0.1f;
             }
 
@@ -492,7 +541,13 @@ namespace HomeAndHarbor
         {
             if (character.FocusedItem == null) { return false; }
             // don't display anything in the action list if the item is unrelated to the catalog
-            return catalogPrefabs.Contains(character.FocusedItem.Prefab);
+            if (!catalogPrefabs.Contains(character.FocusedItem.Prefab)) { return false; }
+            // items that can be detached normally already show their own detach prompt (and the catalog won't reclaim them)
+            if (character.FocusedItem.GetComponent<Holdable>() is { Attachable: true })
+            {
+                return false;
+            }
+            return true;
         }
 
         private void UpdateFilter(IEnumerable<Item>? allItems = null)

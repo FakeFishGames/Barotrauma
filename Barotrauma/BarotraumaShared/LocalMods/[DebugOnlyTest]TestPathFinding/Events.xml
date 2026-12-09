@@ -8,6 +8,12 @@
       <SpawnAction NPCSetIdentifier="customnpcs1" NPCIdentifier="clownmessenger" TargetTag="npc2" SpawnPointTag="spawnpoint2" />
       <SpawnAction NPCSetIdentifier="customnpcs1" NPCIdentifier="jacovsubra" TargetTag="npc3" SpawnPointTag="spawnpoint3" />
       <SpawnAction NPCSetIdentifier="customnpcs1" NPCIdentifier="coalitionspy" TargetTag="npc4" SpawnPointTag="spawnpoint4" />
+
+      <!-- break both arms off npc2 to check they can choose a path not involving ladders-->
+      <StatusEffectAction targettag="npc2">
+        <StatusEffect target="Character" canclimb="false" />
+      </StatusEffectAction>      
+      
       <SpawnAction NPCSetIdentifier="customnpcs1" NPCIdentifier="raptorowner" TargetTag="npc5" SpawnPointTag="spawnpoint5" />
       <SpawnAction NPCSetIdentifier="customnpcs1" NPCIdentifier="hognose" TargetTag="npc6" SpawnPointTag="spawnpoint6" />
       <SpawnAction NPCSetIdentifier="customnpcs1" NPCIdentifier="drugdealer" TargetTag="npc7" SpawnPointTag="spawnpoint7" />
@@ -19,7 +25,7 @@
       <NPCFollowAction NPCTag="npc3" TargetTag="goal" />
       <NPCFollowAction NPCTag="npc4" TargetTag="goal" />
       <NPCFollowAction NPCTag="npc5" TargetTag="goal" forcewalk="true" />
-      <NPCFollowAction NPCTag="npc6" TargetTag="goal" forcewalk="true" />
+      <NPCFollowAction NPCTag="npc6" TargetTag="goal" />
       <NPCFollowAction NPCTag="npc7" TargetTag="goal" forcewalk="true" />
 
       <ConversationAction Text="Spawned 7 test NPCs. They should now navigate to the furthest module at the right side of the outpost. You may fast-forward by 60 seconds to skip to the end of the test." />

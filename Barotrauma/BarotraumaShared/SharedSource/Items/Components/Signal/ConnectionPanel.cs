@@ -94,9 +94,9 @@ namespace Barotrauma.Items.Components
                     DebugConsole.ThrowError($"Too many connections in the item {item.Prefab.Identifier} (> {MaxConnectionCount}).");
                     break;
                 }
-                switch (subElement.Name.ToString())
+                switch (subElement.Name.ToString().ToLowerInvariant())
                 {
-                    case "input":                        
+                    case "input":
                         Connections.Add(new Connection(subElement, connectionIndex: Connections.Count, this, IdRemap.DiscardId, isItemSwap: false));
                         break;
                     case "output":
@@ -327,7 +327,7 @@ namespace Barotrauma.Items.Components
 
             foreach (var subElement in element.Elements())
             {
-                switch (subElement.Name.ToString())
+                switch (subElement.Name.ToString().ToLowerInvariant())
                 {
                     case "input":
                         loadedConnections.Add(new Connection(subElement, connectionIndex: loadedConnections.Count, this, idRemap, isItemSwap));

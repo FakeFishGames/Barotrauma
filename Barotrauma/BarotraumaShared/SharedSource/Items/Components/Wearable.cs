@@ -622,7 +622,7 @@ namespace Barotrauma.Items.Components
                     {
                         limbJoint.IsSevered = false;
                     }
-                    connectedLimb.HiddenByProsthesis = true;
+                    connectedLimb.ReplacedByProsthesis = true;
                     connectedLimb.IsSevered = false;
                     connectedLimb.body.ResetDynamics();
                 }
@@ -673,7 +673,7 @@ namespace Barotrauma.Items.Components
                     DebugConsole.NewMessage($"Re-severing limb {limbWithProsthetic.type}, no other prostheses on limb", Color.Orange);
                     foreach (var connectedLimb in character.AnimController.GetConnectedLimbsFurtherFromMainLimb(limbWithProsthetic))
                     {
-                        connectedLimb.HiddenByProsthesis = false;
+                        connectedLimb.ReplacedByProsthesis = false;
                         connectedLimb.IsSevered = true;
                         connectedLimb.SkipSeveredFadeOutTimer();
                     }

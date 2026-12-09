@@ -469,6 +469,7 @@ sealed class SocialOverlay : IDisposable
         friendPlayerListBox =
             new GUIListBox(new RectTransform(Vector2.One, contentLayout.RectTransform), style: null)
             {
+                KeepSpaceForScrollBar = true,
                 OnSelected = (component, userData) =>
                 {
                     if (userData is not FriendInfo friendInfo) { return false; }

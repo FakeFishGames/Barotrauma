@@ -186,6 +186,8 @@ namespace Barotrauma
                 Collider.Enabled = true;
             }
 
+            UpdateTimedPickReach();
+
             if (Anim != Animation.UsingItem)
             {
                 ResetPullJoints();

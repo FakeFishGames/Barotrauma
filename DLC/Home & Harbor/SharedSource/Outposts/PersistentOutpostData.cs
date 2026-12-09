@@ -96,6 +96,45 @@ internal partial class PersistentOutpostData : ISerializableEntity
     public readonly List<ResourceGenerator> ResourceGenerators = [];
 
     /// <summary>
+    /// The level that contained the actual live outpost instance when the players left the outpost at the end of the round.
+    /// Note: Every round generates a new level, so this needs no resetting. Weak, so it doesn't keep the old level in memory.
+    /// </summary>
+    private WeakReference<Level>? levelDetachedFrom;
+
+    /// <summary>
+    /// Has the outpost been left at the end of the round, while it's still loaded? From that point on, the resource system handles
+    /// simulating the outpost, so the live entities must not overwrite that state anymore even though they still exist for a moment.
+    /// </summary>
+    public bool IsDetachedFromTheLiveOutpost =>
+        levelDetachedFrom != null && levelDetachedFrom.TryGetTarget(out Level? level) && level == Level.Loaded;
+
+    /// <summary>
+    /// <see cref="IsDetachedFromTheLiveOutpost"/> for the outpost of the currently loaded level.
+    /// </summary>
+    public static bool IsTheLoadedOutpostDetached =>
+        Level.Loaded?.StartLocation is Location location && GetPersistentOutpostData(location).IsDetachedFromTheLiveOutpost;
+
+    /// <summary>
+    /// Stores the live state the world simulation needs, and stops the live entities from writing to the persisted state.
+    /// Called when leaving the outpost at the end of the round (including SaveAndReturnToSameLocation), before the world steps are processed.
+    /// Note: Only the dwellers are saved here. The outpost's entities are saved later after the world steps by <see cref="SaveLocation"/>,
+    /// because storing them modifies the live outpost (e.g. applies module moves), which shouldn't happen until the screen has faded out.
+    /// </summary>
+    public void DetachFromTheLiveOutpost(Submarine outpost)
+    {
+        if (IsPlayerOwned)
+        {
+            DwellerManager.SaveCurrentOutpostNPCs(outpost);
+        }
+        levelDetachedFrom = new WeakReference<Level>(Level.Loaded);
+        if (IsPlayerOwned)
+        {
+            // Only after detaching, so the population changes made during the round are applied to the saved dwellers instead of the live ones
+            DwellerManager.ApplyPendingPopulationChange();
+        }
+    }
+
+    /// <summary>
     /// Base element containing all the data
     /// </summary>
     private readonly XElement? xmlElement;
@@ -108,9 +147,19 @@ internal partial class PersistentOutpostData : ISerializableEntity
     private const string OutpostEntitiesElementName = "Outpost",
                          EventLogElementName = "Logs";
 
-    public bool AllowChangingOwnership => 
+    public bool AllowChangingOwnership =>
         !Location.IsGateBetweenBiomes &&
-        !Location.LocationTypeChangesBlocked;
+        !Location.LocationTypeChangesBlocked &&
+        !IsLoadedAsFallbackOutpost;
+
+    /// <summary>
+    /// Is this location's outpost currently loaded, and is it a pre-built fallback outpost (used when generating from modules failed)?
+    /// Those can't be claimed, because they can't be modified or saved like normal module-based player outposts.
+    /// </summary>
+    public bool IsLoadedAsFallbackOutpost =>
+        Level.Loaded is { } level &&
+        level.StartLocation == Location &&
+        level.StartOutpost?.Info is { IsFallbackOutpost: true };
 
     /// <summary>
     /// Can the players claim the outpost when its population drops below the insufficient population threshold
@@ -127,6 +176,33 @@ internal partial class PersistentOutpostData : ISerializableEntity
 
     [Serialize(defaultValue: false, IsPropertySaveable.Yes)]
     public bool IsPlayerOwned { get; private set; }
+
+    /// <summary>
+    /// Identifier of the faction that owned the outpost when it was conquered (taken down to a low enough population to trigger the outpost claiming prompt) by the player.
+    /// <see cref="Tags.NoFactionIdentifier"/> if the outpost had no faction at that point. See <see cref="WasConquered"/>.
+    /// </summary>
+    [Serialize(defaultValue: "", IsPropertySaveable.Yes)]
+    public Identifier ConqueredFromFaction { get; private set; }
+
+    /// <summary>
+    /// Has the outpost's population been reduced low enough to trigger the "outpostconquered" event?
+    /// Claiming a conquered outpost counts as taking it by force, even if it's claimed later through some other route (e.g. as an abandoned outpost).
+    /// Setting this to true stores the current faction in <see cref="ConqueredFromFaction"/>: if the outpost is later handed to another faction by any means, it no longer counts as conquered.
+    /// </summary>
+    public bool WasConquered
+    {
+        get
+        {
+            if (ConqueredFromFaction.IsEmpty) { return false; }
+            //no faction = the outpost has been abandoned after it was conquered (abandoned outposts have no faction), still counts as conquered
+            if (Location.Faction == null) { return true; }
+            return Location.Faction.Prefab.Identifier == ConqueredFromFaction;
+        }
+        set
+        {
+            ConqueredFromFaction = value ? (Location.Faction?.Prefab.Identifier ?? Tags.NoFactionIdentifier) : Identifier.Empty;
+        }
+    }
 
     /// <summary>
     /// Whether this location has a shortcut node in its data.
@@ -431,6 +507,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
                 DebugConsole.ThrowError($"Error in {nameof(LoadTrackedResources)}: Resource '{resource.Prefab.ShowInResourcesUIAs}' not found.");
                 continue;
             }
+            if (displayedResource.Hidden) { continue; }
 
             builder.Add((resource, displayedResource));
         }
@@ -568,6 +645,8 @@ internal partial class PersistentOutpostData : ISerializableEntity
 
         if (IsPlayerOwned)
         {
+            //penalties for claiming a conquered outpost are applied by the claiming event, no need to keep track of it anymore
+            WasConquered = false;
             Faction? previousFaction = Location.Faction;
             //set to player-owned location type
             Location.Faction = null;
@@ -835,7 +914,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
             {
                 foreach (var pendingModule in data.PendingOutpostModules)
                 {
-                    pendingModule.TimeStepsRemainingToBuild--;
+                    pendingModule.TimeStepsRemainingToBuild = Math.Max(pendingModule.TimeStepsRemainingToBuild - 1, 0);
                 }
                 OutpostBuilder.UpdateSecondaryFactionFromPendingChanges(data);
             }
@@ -894,7 +973,11 @@ internal partial class PersistentOutpostData : ISerializableEntity
                 Level.Loaded.StartOutpost is { } outpost)
             {
                 outpostData.SaveCurrentOutpost(outpost);
-                outpostData.DwellerManager.SaveCurrentOutpostNPCs(outpost);
+                // If detached, the NPCs were already saved when leaving and shouldn't be overwritten with possibly changed data
+                if (!outpostData.IsDetachedFromTheLiveOutpost)
+                {
+                    outpostData.DwellerManager.SaveCurrentOutpostNPCs(outpost);
+                }
             }
             outpostDataElement.Add(outpostData.OutpostEntitiesElement);
             outpostData.DwellerManager.Save(outpostDataElement);
@@ -937,7 +1020,10 @@ internal partial class PersistentOutpostData : ISerializableEntity
         OutpostBuilder.CheckDuplicateEntitiesBetweenModules(outpost);
         OutpostBuilder.RefreshEntitiesInModules(outpost, outpost.OutpostModules);
         OutpostBuilder.RepositionWireNodes(outpost);
+        OutpostBuilder.RepositionHallwayItems(outpost);
 
+        //check before resetting the offsets: the hallway needs to be rebuilt if either of the modules at its ends moved
+        List<PlacedModule> modulesWithHallwayToRebuild = outpost.OutpostModules.Where(OutpostBuilder.HallwayNeedsRebuild).ToList();
         foreach (var module in outpost.OutpostModules)
         {
             if (!module.TemporaryMoveOffset.NearlyEquals(Vector2.Zero))
@@ -946,18 +1032,24 @@ internal partial class PersistentOutpostData : ISerializableEntity
                 module.Offset += module.TemporaryMoveOffset;
 
                 Submarine.RepositionEntities(module.TemporaryMoveOffset, module.Entities);
-                // Moving the hulls makes the items re-check which hull they're in. Loose items that aren't inside a hull at that point
-                // lose their submarine, and wouldn't get saved in the outpost. All the module's entities are in the outpost, so let's just restore it here
-                module.Entities.ForEach(e => e.Submarine = outpost);
 
                 module.TemporaryMoveOffset = Vector2.Zero;
-
+            }
+            if (modulesWithHallwayToRebuild.Contains(module))
+            {
                 //remove previous hallway, will be recreated in OutpostBuilder when reloading the outpost
                 module.HallwayEntities.ForEach(e => e.Remove());
                 module.HallwayEntities.Clear();
                 module.HallwayEntityIds.Clear();
             }
             module.Save(OutpostEntitiesElement);
+        }
+        // Moving the hulls and removing the hallways makes the items re-check which hull they're in. Loose items that aren't inside a hull at that point
+        // (e.g. ones moved to where the new hallway will be generated) lose their submarine, and wouldn't get saved in the outpost.
+        // All the modules' entities are in the outpost, so let's just restore it here (after all the hallways have been removed)
+        foreach (var module in modulesWithHallwayToRebuild)
+        {
+            module.Entities.ForEach(e => e.Submarine = outpost);
         }
         OutpostBuilder.CheckDuplicateEntitiesBetweenModules(outpost);
         outpost.SaveToXElement(OutpostEntitiesElement);

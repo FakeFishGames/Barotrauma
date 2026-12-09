@@ -1017,6 +1017,7 @@ namespace Barotrauma
                     //illegitimate (stolen) item held by a character, who's not in their own sub/outpost
                     // = the character is holding stolen items while inside the outpost, don't allow them to be taken
                     if (item.Illegitimate &&
+                        item.Submarine != null && 
                         character.TeamID != item.Submarine.TeamID)
                     {
                         item.Drop(character);
@@ -1136,7 +1137,7 @@ namespace Barotrauma
                 if (item.Submarine is not Submarine sub) { continue; }
                 if (!sub.Info.IsPlayer) { continue; }
                 if (sub.TeamID != CharacterTeamType.Team1 && sub.TeamID != CharacterTeamType.Team2) { continue; }
-                if (item.GetComponent<Reactor>() is Reactor reactor && reactor.LastAIUser != null && reactor.LastUser == reactor.LastAIUser)
+                if (item.GetComponent<ReactorBase>() is ReactorBase reactor && reactor.LastAIUser != null && reactor.LastUser == reactor.LastAIUser)
                 {
                     // Reactor managed by an AI crew ->
                     // Turn auto temp on, so that the reactor won't be unmanaged at beginning of the next round.

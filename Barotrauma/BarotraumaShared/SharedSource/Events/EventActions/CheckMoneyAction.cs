@@ -1,4 +1,4 @@
-using Barotrauma.Networking;
+﻿using Barotrauma.Networking;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -35,6 +35,11 @@ namespace Barotrauma
                         matchingClient = matchingCharacter;
                         break;
                     }
+                }
+                
+                if (matchingClient == null)
+                {
+                    return false;
                 }
             }
 #endif

@@ -760,7 +760,11 @@ namespace Barotrauma.Sounds
                 updateChannelsThread = new Thread(UpdateChannels)
                 {
                     Name = "SoundManager.UpdateChannels Thread",
-                    IsBackground = true //this should kill the thread if the game crashes
+                    IsBackground = true, //this should kill the thread if the game crashes
+                    
+                    // Set the thread priority hint to elevated. The audio thread mostly sleeps, so when it wakes up it could get
+                    // the CPU before game threads, so them happening to be busy doesn't leave the stream buffers waiting.
+                    Priority = ThreadPriority.AboveNormal,
                 };
                 updateChannelsThread.Start();
             }
@@ -775,10 +779,13 @@ namespace Barotrauma.Sounds
         private void UpdateChannels()
         {
             updateChannelsMre = new ManualResetEvent(false);
+            // We keep this local, a new thread may be started while a timed-out old one is still running
+            List<SoundChannel> streamsToUpdate = new List<SoundChannel>();
             bool killThread = false;
             while (!killThread)
             {
                 killThread = true;
+                streamsToUpdate.Clear();
                 for (int sourcePoolIndex = 0; sourcePoolIndex < playingChannels.Length; sourcePoolIndex++)
                 {
                     lock (playingChannels[sourcePoolIndex])
@@ -803,7 +810,7 @@ namespace Barotrauma.Sounds
                                 if (channel.IsPlaying)
                                 {
                                     killThread = false;
-                                    channel.UpdateStream();
+                                    streamsToUpdate.Add(channel);
                                 }
                                 else
                                 {
@@ -813,6 +820,14 @@ namespace Barotrauma.Sounds
                             }
                         }
                     }
+                }
+                // Do all the decoding outside the playingChannels lock. The main thread takes it every frame (SetCategoryGainMultiplier) and whenever
+                // a sound starts, so holding it while decoding would stall the game. This is the most effective if there are no other locks.
+                // Note: It's safe to update the stream even if a channel could get disposed in the meantime, UpdateStream will just skip
+                // it then as Dispose sets reachedEndSample under the channel's own mutex.
+                foreach (SoundChannel channel in streamsToUpdate)
+                {
+                    channel.UpdateStream();
                 }
                 updateChannelsMre.WaitOne(10);
                 updateChannelsMre.Reset();

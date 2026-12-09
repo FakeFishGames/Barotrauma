@@ -2,14 +2,17 @@
 namespace Barotrauma;
 
 /// <summary>
-/// Check whether the difficulty of the current level is within some specific range.
+/// Check whether the difficulty of the current level (or the start/end location of the mission executing the action) is within some specific range.
 /// </summary>
 class CheckDifficultyAction : BinaryOptionAction
 {
-    [Serialize(0.0f, IsPropertySaveable.Yes, description: "Minimum difficulty of the current level for the check to succeed.")]
+    [Serialize(CheckLocationAction.Target.Default, IsPropertySaveable.Yes, description: "Whose difficulty to check. By default, the difficulty of the currently loaded level. MissionStartLocation and MissionEndLocation can only be used in actions executed by a mission, and check the difficulty of the level at the start location or the destination of the mission.")]
+    public CheckLocationAction.Target TargetLocation { get; set; }
+
+    [Serialize(0.0f, IsPropertySaveable.Yes, description: "Minimum difficulty for the check to succeed.")]
     public float MinDifficulty { get; set; }
 
-    [Serialize(100.0f, IsPropertySaveable.Yes, description: "Maximum difficulty of the current level for the check to succeed.")]
+    [Serialize(100.0f, IsPropertySaveable.Yes, description: "Maximum difficulty for the check to succeed.")]
     public float MaxDifficulty { get; set; }
 
     public CheckDifficultyAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)         
@@ -23,8 +26,15 @@ class CheckDifficultyAction : BinaryOptionAction
 
     protected override bool? DetermineSuccess()
     {
-        if (Level.Loaded == null) { return false; }
-        return Level.Loaded.Difficulty >= MinDifficulty && Level.Loaded.Difficulty <= MaxDifficulty;
+        float? difficulty = TargetLocation switch
+        {
+            CheckLocationAction.Target.MissionStartLocation => (ParentMission?.Locations[0] ?? Level.Loaded?.StartLocation)?.LevelData?.Difficulty,
+            //Destination is the final destination of multi-level missions (the same as Locations[1] on the last leg)
+            CheckLocationAction.Target.MissionEndLocation => (ParentMission?.Destination ?? Level.Loaded?.EndLocation)?.LevelData?.Difficulty,
+            _ => Level.Loaded?.Difficulty
+        };
+        if (difficulty == null) { return false; }
+        return difficulty >= MinDifficulty && difficulty <= MaxDifficulty;
     }
 
     public override string ToDebugString()

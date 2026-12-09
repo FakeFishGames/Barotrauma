@@ -55,9 +55,30 @@ namespace Barotrauma.Items.Components
         public bool PickingDone => pickTimer >= PickingTime;
 
         /// <summary>
-        /// True while a timed pick is currently underway. Only possible when PickingTime > 0.
+        /// True while a timed pick by any of the item's Pickable components is underway (eg. a Planter's planting, or its Holdable's detaching).
+        /// Only one may run at a time, since they all act on the same item, and could lead to weird overlaps especially in MP.
+        /// Only possible when PickingTime > 0.
         /// </summary>
-        protected bool IsPickInProgress => pickTimer > 0.0f;
+        protected bool IsAnyPickInProgressOnItem => item.GetComponents<Pickable>().Any(pickable =>
+            pickable.pickingCoroutine != null && CoroutineManager.IsCoroutineRunning(pickable.pickingCoroutine));
+
+        /// <summary>
+        /// Seconds since the current timed pick started. 0 when no pick is in progress.
+        /// </summary>
+        public float PickingElapsedSeconds => pickTimer;
+
+        /// <summary>
+        /// Should a timed pick be cancelled if the picker selects the item? Normally yes, see WaitForPick.
+        /// Components whose selection is part of the picking interaction itself (eg. doing stuff in a planter's inspection panel) can opt out.
+        /// </summary>
+        protected virtual bool CancelPickingWhenSelected => true;
+
+        /// <summary>
+        /// Should multiplayer clients leave ending a timed pick to the server (like repairs do)? If so, a client's timed pick neither cancels
+        /// nor finishes on its own, so the client can't disagree with the server about whether it happened.
+        /// The progress bar stays full until the component stops the pick based on a server event.
+        /// </summary>
+        protected virtual bool ServerEndsPickOnClients => false;
 
         public Character Picker
         {
@@ -103,7 +124,7 @@ namespace Barotrauma.Items.Components
         public override bool Pick(Character picker)
         {
             //return if someone is already trying to pick the item
-            if (pickTimer > 0.0f) { return false; }
+            if (IsAnyPickInProgressOnItem) { return false; }
             if (PickingTime >= float.MaxValue) { return false; }
             if (picker == null || picker.Inventory == null) { return false; }
             if (!picker.Inventory.AccessibleWhenAlive && !picker.Inventory.AccessibleByOwner) { return false; }
@@ -211,9 +232,10 @@ namespace Barotrauma.Items.Components
         private IEnumerable<CoroutineStatus> WaitForPick(Character picker, float requiredTime)
         {
             activePicker = picker;
-            picker.PickingItem = item;
+            picker.PickingComponent = this;
             pickTimer = 0.0f;
-            while (pickTimer < requiredTime && Screen.Selected != GameMain.SubEditorScreen)
+            bool serverEndsPick = GameMain.NetworkMember is { IsClient: true } && ServerEndsPickOnClients;
+            while ((pickTimer < requiredTime || serverEndsPick) && Screen.Selected != GameMain.SubEditorScreen)
             {
                 if (!CoroutineManager.Paused)
                 {
@@ -221,9 +243,13 @@ namespace Barotrauma.Items.Components
                     //attempting to pick does not select the item, so if it is selected at this point, another ItemComponent
                     //must have been selected and we should not keep deattaching (happens when for example interacting with
                     //an electrical component while holding both a screwdriver and a wrench).
-                    if (picker.IsAnySelectedItem(item) ||
+                    // Unless the component opts out, see CancelPickingWhenSelected
+                    bool cancelledByPicker =
+                        (CancelPickingWhenSelected && picker.IsAnySelectedItem(item)) ||
                         picker.IsKeyDown(InputType.Aim) ||
-                        !picker.CanInteractWith(item) ||
+                        !picker.CanInteractWith(item);
+                    // When the server ends the pick, it does the picker's checks, see ServerEndsPickOnClients
+                    if ((cancelledByPicker && !serverEndsPick) ||
                         item.Removed || item.ParentInventory != null)
                     {
                         StopPicking(picker);
@@ -250,18 +276,17 @@ namespace Barotrauma.Items.Components
                         Character.Controlled?.UpdateHUDProgressBar(
                             this,
                             item.WorldPosition,
-                            pickTimer / requiredTime,
+                            Math.Min(pickTimer / requiredTime, 1.0f), // can run over when waiting for the server to end the pick
                             GUIStyle.Red, GUIStyle.Green,
                             text);
                     }
 #endif
-                    picker.AnimController.UpdateUseItem(!picker.IsClimbing, item.WorldPosition, handMoveAmount: new Vector2(0.0f, 100.0f) * ((pickTimer / 10.0f) % 0.1f));
                     pickTimer += CoroutineManager.DeltaTime;
                 }
                 yield return CoroutineStatus.Running;
             }
 
-            StopPicking(picker);
+            StopPicking(picker, completed: true);
             if (!item.Removed)
             {
                 bool isNotRemote = true;
@@ -274,13 +299,17 @@ namespace Barotrauma.Items.Components
             yield return CoroutineStatus.Success;
         }
 
-        protected void StopPicking(Character picker)
+        /// <summary>
+        /// Called when a timed pick stops, whether it was finished (completed, just before OnPicked) or cancelled.
+        /// </summary>
+        protected virtual void OnPickingStopped(bool completed) { }
+
+        protected void StopPicking(Character targetPicker, bool completed = false)
         {
-            if (picker != null)
-            {
-                picker.AnimController.StopUsingItem();
-                picker.PickingItem = null;
-            }
+            // Also clear the character actually doing the timed pick, since callers (eg. Door) don't always pass it
+            ClearPickingCharacter(targetPicker);
+            ClearPickingCharacter(activePicker);
+            bool wasPicking = pickingCoroutine != null;
             if (pickingCoroutine != null)
             {
                 CoroutineManager.StopCoroutines(pickingCoroutine);
@@ -288,6 +317,15 @@ namespace Barotrauma.Items.Components
             }
             activePicker = null;
             pickTimer = 0.0f;
+            if (wasPicking) { OnPickingStopped(completed); }
+
+            void ClearPickingCharacter(Character character)
+            {
+                // Only if it's this component's pick, so we don't interrupt a pick on some other item
+                if (character?.PickingComponent != this) { return; }
+                character.AnimController.StopUsingItem();
+                character.PickingComponent = null;
+            }
         }
 
         protected void DropConnectedWires(Character character)

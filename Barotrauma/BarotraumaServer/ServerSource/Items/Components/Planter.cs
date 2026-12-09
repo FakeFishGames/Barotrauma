@@ -10,6 +10,11 @@ namespace Barotrauma.Items.Components
 
         private float lastSentWater, lastSentFertilizer, lastSentSalinity, lastSentTargetWaterLevel;
 
+        /// <summary>
+        /// Did the most recently stopped timed pick run its full time, rather than get cancelled? Only meaningful to clients when no pick is running.
+        /// </summary>
+        private bool lastPickCompleted;
+
         private bool NeedsUpdate =>
             !MathUtils.NearlyEqual(lastSentWater, CurrentWater) ||
             !MathUtils.NearlyEqual(lastSentFertilizer, Fertilizer) ||
@@ -18,6 +23,8 @@ namespace Barotrauma.Items.Components
 
         public override void ServerEventWrite(IWriteMessage msg, Client c, NetEntityEvent.IData? extraData = default)
         {
+            base.ServerEventWrite(msg, c, extraData); // see client's Planter.ApplyServerPicker
+            msg.WriteBoolean(lastPickCompleted);
             msg.WriteRangedSingle(CurrentWater, 0f, MaxWater, 16);
             msg.WriteRangedSingle(Fertilizer, 0f, FertilizerCapacity, 16);
             msg.WriteRangedSingle(Salinity, 0f, SeawaterSalinity, 16);
@@ -44,7 +51,6 @@ namespace Barotrauma.Items.Components
             switch (syncEvent)
             {
                 case PlanterSyncEvent.Uproot:
-                    c.Character.SelectedItem = null;
                     StartUprootingOrPlanting(c.Character);
                     break;
                 case PlanterSyncEvent.Plant:
@@ -52,13 +58,10 @@ namespace Barotrauma.Items.Components
                     if (Entity.FindEntityByID(plantedSeedId) is Item { ParentInventory: Inventory seedInventory } seedItem &&
                         c.Character.CanAccessInventory(seedInventory))
                     {
-                        // Deselect so the picking coroutine isn't immediately cancelled (same as with uprooting)
-                        c.Character.SelectedItem = null;
                         TryPlantItem(seedItem, c.Character);
                     }
                     break;
                 case PlanterSyncEvent.Empty:
-                    c.Character.SelectedItem = null;
                     StartEmptying(c.Character);
                     break;
                 case PlanterSyncEvent.Settings:
@@ -68,6 +71,14 @@ namespace Barotrauma.Items.Components
             }
         }
 
+
+        protected override void OnPickingStopped(bool completed)
+        {
+            lastPickCompleted = completed;
+            if (item.Removed) { return; }
+            // Let the clients know the pick is over
+            item.CreateServerEvent(this);
+        }
 
         private void ServerUpdateNow()
         {

@@ -262,6 +262,9 @@ class EnableDescendantsSpreadingAction(ScriptedEvent parentEvent, ContentXElemen
 #endif
                         // Normally set in map generation, but for Descendants, we'll have to set it when the location is converted.
                         loc.OriginalFaction =  campaign.GetFaction(DescendantsIdentifier);
+                        // Visits before the conversion shouldn't count as visits to a Descendants outpost
+                        // (otherwise e.g. LocationType.RefuseAutoDockingOnFirstVisit gets skipped)
+                        loc.TimesVisited = 0;
                         // Early exit as soon as one result is found
                         return true;
                     }

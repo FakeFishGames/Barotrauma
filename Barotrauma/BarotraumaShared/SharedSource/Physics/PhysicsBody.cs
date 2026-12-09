@@ -799,6 +799,8 @@ namespace Barotrauma
 
         public void ApplyForce(Vector2 force, float maxVelocity = NetConfig.MaxPhysicsBodyVelocity)
         {
+            //forces don't affect non-dynamic bodies, and their mass is 0 (would lead to division by zero below)
+            if (BodyType != BodyType.Dynamic) { return; }
             if (!IsValidValue(maxVelocity, "max velocity")) { return; }
 
             if (force.LengthSquared() < 0.01f) { return; }

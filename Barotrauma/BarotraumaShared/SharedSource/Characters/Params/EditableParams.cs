@@ -75,7 +75,7 @@ namespace Barotrauma
                 DebugConsole.ThrowError("[EditableParams] The XML element is null! Failed to save the parameters.");
                 return false;
             }
-            SerializableProperty.SerializeProperties(this, element, saveIfDefault: false, ignoreEditable: true);
+            SerializableProperty.SerializeProperties(this, element, saveIfDefault: false, alwaysSaveEditableProperties: false);
             return true;
         }
 

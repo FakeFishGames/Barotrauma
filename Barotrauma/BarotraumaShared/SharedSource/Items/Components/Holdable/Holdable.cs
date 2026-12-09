@@ -60,11 +60,6 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public Structure AttachTargetStructure { get; private set; }
 
-       /// <summary>
-       /// Has the item been deattached at some point during the round?
-       /// </summary>
-        public bool DeattachedDuringRound { get; private set; }
-
         /// <summary>
         /// The item's original physics body (if one exists). When the item is attached to a wall, it's <see cref="Item.body"/> gets set to null,
         /// and we use this field to keep track of the original body.
@@ -1139,7 +1134,6 @@ namespace Barotrauma.Items.Components
                 Holdable holdable = spawnedItem.GetComponent<Holdable>();
                 if (holdable != null)
                 {
-                    holdable.DeattachedDuringRound = true;
                     if (AllowInGameSpriteDepthEditing)
                     {
                         holdable.item.SpriteDepth = item.SpriteDepth;
@@ -1333,7 +1327,6 @@ namespace Barotrauma.Items.Components
 
             if (wasAttached)
             {
-                DeattachedDuringRound = true;
                 OnDeattached?.Invoke();
             }
         }

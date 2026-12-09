@@ -572,16 +572,26 @@ namespace Barotrauma
             }
         }
 
+        public const long MaxDecompressedSize = 512L * 1024 * 1024; // 512MB
 
-        public static System.IO.Stream DecompressFileToStream(string fileName)
+        public static System.IO.Stream DecompressFileToStream(string fileName, long maxDecompressedSize = MaxDecompressedSize)
         {
             using FileStream originalFileStream = File.Open(fileName, System.IO.FileMode.Open, System.IO.FileAccess.Read)
                 ?? throw new Exception($"Failed to open file \"{fileName}\"");
             System.IO.MemoryStream streamToReturn = new System.IO.MemoryStream();
 
             using GZipStream gzipStream = new GZipStream(originalFileStream, CompressionMode.Decompress);
-            gzipStream.CopyTo(streamToReturn);
-            
+            byte[] buffer = new byte[81920];
+            int bytesRead;
+            while ((bytesRead = gzipStream.Read(buffer)) > 0)
+            {
+                if (streamToReturn.Length + bytesRead > maxDecompressedSize)
+                {
+                    throw new System.IO.InvalidDataException($"Failed to decompress {fileName}: decompressed size exceeds the maximum of {MathUtils.GetBytesReadable(maxDecompressedSize)}. The file may be corrupted or malicious.");
+                }
+                streamToReturn.Write(buffer, 0, bytesRead);
+            }
+
             streamToReturn.Position = 0;
             return streamToReturn;
         }
@@ -593,9 +603,10 @@ namespace Barotrauma
                         ? Directory.GetCurrentDirectory()
                         : Path.GetFullPath(dir))
                     .CleanUpPathCrossPlatform(correctFilenameCase: false);
-            
-            string rootDirFull = getFullPath(rootDir);
-            string fileDirFull = getFullPath(fileDir);
+
+            // Trailing slash so that e.g. "TempMods_Download/MyMod_evil" doesn't count as being inside "TempMods_Download/MyMod".
+            string rootDirFull = getFullPath(rootDir).TrimEnd('/') + "/";
+            string fileDirFull = getFullPath(fileDir).TrimEnd('/') + "/";
 
             return fileDirFull.StartsWith(rootDirFull, StringComparison.OrdinalIgnoreCase);
         }
@@ -609,7 +620,7 @@ namespace Barotrauma
             
             //Decompress file name
             int nameLen = reader.ReadInt32();
-            if (nameLen > 255)
+            if (nameLen < 0 || nameLen > 255)
             {
                 throw new Exception(
                     $"Failed to decompress (file name length > 255). The file may be corrupted.");
@@ -623,12 +634,17 @@ namespace Barotrauma
 
             //Decompress file content
             int contentLen = reader.ReadInt32();
+            long remainingBytes = reader.BaseStream.Length - reader.BaseStream.Position;
+            if (contentLen < 0 || contentLen > remainingBytes)
+            {
+                throw new Exception($"Failed to decompress \"{sFileName}\" (invalid content length {contentLen}, {remainingBytes} bytes remaining). The file may be corrupted.");
+            }
             fileContent = reader.ReadBytes(contentLen);
 
             return true;
         }
 
-        public static void DecompressToDirectory(string sCompressedFile, string sDir)
+        public static void DecompressToDirectory(string sCompressedFile, string sDir, long maxDecompressedSize = MaxDecompressedSize)
         {
             DebugConsole.Log("Decompressing " + sCompressedFile + " to " + sDir + "...");
             const int maxRetries = 4;
@@ -636,10 +652,16 @@ namespace Barotrauma
             {
                 try
                 {
-                    using var memStream = DecompressFileToStream(sCompressedFile);
+                    using var memStream = DecompressFileToStream(sCompressedFile, maxDecompressedSize);
                     using var reader = new System.IO.BinaryReader(memStream);
                     while (DecompressFile(reader, out var fileName, out var contentBytes))
                     {
+                        // Shouldn't matter in practice, but let's not allow writing into NTFS alternate data stream (e.g. file.txt:hidden.dll)
+                        if (fileName.Contains(':'))
+                        {
+                            throw new InvalidOperationException($"Error extracting \"{fileName}\": file names cannot contain colons");
+                        }
+
                         string sFilePath = Path.Combine(sDir, fileName);
                         string sFinalDir = Path.GetDirectoryName(sFilePath) ?? "";
 

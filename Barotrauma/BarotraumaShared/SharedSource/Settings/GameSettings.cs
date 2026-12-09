@@ -373,12 +373,19 @@ namespace Barotrauma
                 public static KeyMapping GetDefault() => new KeyMapping
                 {
                     Bindings = DefaultsQwerty
-                        .Select(kvp =>
-                            (kvp.Key, kvp.Value.MouseButton == MouseButton.None
-                                ? (KeyOrMouse)Keyboard.QwertyToCurrentLayout(kvp.Value.Key)
-                                : (KeyOrMouse)kvp.Value.MouseButton))
+                        .Select(kvp => (kvp.Key, ToCurrentLayout(kvp.Value)))
                         .ToImmutableDictionary()
                 };
+
+                /// <summary>
+                /// Default binds are defined by their position on a QWERTY keyboard, this converts them to the key in the same position on the current layout.
+                /// </summary>
+                private static KeyOrMouse ToCurrentLayout(KeyOrMouse qwertyBind)
+                {
+                    return qwertyBind.MouseButton == MouseButton.None
+                        ? (KeyOrMouse)Keyboard.QwertyToCurrentLayout(qwertyBind.Key)
+                        : (KeyOrMouse)qwertyBind.MouseButton;
+                }
 
                 public KeyMapping(IEnumerable<XElement> elements, in KeyMapping? fallback, Version configVersion)
                 {
@@ -410,39 +417,10 @@ namespace Barotrauma
                         }
                     }
 
-                    // Check for duplicate binds when introducing new binds
-                    foreach (var defaultBinding in defaultBindings)
-                    {
-                        if (!IsSetToNone(defaultBinding.Value) && !savedBindings.ContainsKey(defaultBinding.Key))
-                        {
-                            foreach (var savedBinding in savedBindings)
-                            {
-                                if (savedBinding.Key is InputType.Run or InputType.TakeHalfFromInventorySlot &&
-                                    defaultBinding.Key == InputType.ContextualCommand)
-                                {
-                                    //run and contextual commands have always defaulted to Shift, but the latter used to be hard-coded.
-                                    //don't show a warning about those being bound to the same key
-                                    continue;
-                                }
-                                if (savedBinding.Value == defaultBinding.Value)
-                                {
-                                    OnGameMainHasLoaded += () =>
-                                    {
-                                        (string, string)[] replacements =
-                                        {
-                                            ("[defaultbind]", $"\"{TextManager.Get($"inputtype.{defaultBinding.Key}")}\""),
-                                            ("[savedbind]", $"\"{TextManager.Get($"inputtype.{savedBinding.Key}")}\""),
-                                            ("[key]", $"\"{defaultBinding.Value.Name}\"")
-                                        };
-                                        new GUIMessageBox(TextManager.Get("warning"), TextManager.GetWithVariables("duplicatebindwarning", replacements));
-                                    };
-                                    break;
-                                }
-                            }
-                        }
-
-                        static bool IsSetToNone(KeyOrMouse keyOrMouse) => keyOrMouse == Keys.None && keyOrMouse == MouseButton.None;
-                    }
+                    // We should check binds the player didn't choose themselves (ones added since their config was saved
+                    // or by the migrations below) for overlaps with the player's own binds
+                    HashSet<InputType> gameBoundInputs = defaultBindings.Keys
+                        .Where(inputType => !savedBindings.ContainsKey(inputType)).ToHashSet();
 
                     // Clear the old chat binds for configs saved before the introduction of the new chat binds
                     if (!playerConfigContainsNewChatBinds)
@@ -458,15 +436,64 @@ namespace Barotrauma
                         bindings[InputType.RadioVoice] = Keys.None;
                     }
 
-                    //dlc companion update changed fire mode buttons from the mouse wheel, let's default to the new keybinds
-                    if (configVersion < new Version(1, 15, 12) &&
-                        (bindings[InputType.PreviousFireMode] != Keys.N || bindings[InputType.NextFireMode] != Keys.M))
+                    // DLC companion update changed fire mode buttons from the mouse wheel, let's default to the new keybinds.
+                    // Only binds still on an earlier default are replaced (wheel, or F/G from the first DLC builds), anything else is the player's own choice.
+                    if (configVersion < new Version(1, 15, 12))
                     {
-                        bindings[InputType.PreviousFireMode] = Keys.N;
-                        bindings[InputType.NextFireMode] = Keys.M;
+                        MigrateFromOldDefaults(InputType.PreviousFireMode, MouseButton.MouseWheelDown, Keys.F);
+                        MigrateFromOldDefaults(InputType.NextFireMode, MouseButton.MouseWheelUp, Keys.G);
+                    }
+
+                    // Check for duplicate binds when introducing new binds.
+                    // Done after the migrations above, against the actual final bindings (the saved values may have just been replaced),
+                    // and only against the player's own choices (since migrated binds are in savedBindings too, and would match themselves).
+                    var playerBoundInputs = savedBindings.Keys.Where(inputType => !gameBoundInputs.Contains(inputType));
+                    foreach (InputType gameBoundInput in gameBoundInputs)
+                    {
+                        KeyOrMouse newBind = bindings[gameBoundInput];
+                        if (!IsSetToNone(newBind))
+                        {
+                            foreach (InputType playerBoundInput in playerBoundInputs)
+                            {
+                                if (playerBoundInput is InputType.Run or InputType.TakeHalfFromInventorySlot &&
+                                    gameBoundInput == InputType.ContextualCommand)
+                                {
+                                    //run and contextual commands have always defaulted to Shift, but the latter used to be hard-coded.
+                                    //don't show a warning about those being bound to the same key
+                                    continue;
+                                }
+                                if (bindings[playerBoundInput] == newBind)
+                                {
+                                    OnGameMainHasLoaded += () =>
+                                    {
+                                        (string, string)[] replacements =
+                                        {
+                                            ("[defaultbind]", $"\"{TextManager.Get($"inputtype.{gameBoundInput}")}\""),
+                                            ("[savedbind]", $"\"{TextManager.Get($"inputtype.{playerBoundInput}")}\""),
+                                            ("[key]", $"\"{newBind.Name}\"")
+                                        };
+                                        new GUIMessageBox(TextManager.Get("warning"), TextManager.GetWithVariables("duplicatebindwarning", replacements));
+                                    };
+                                    break;
+                                }
+                            }
+                        }
+
+                        static bool IsSetToNone(KeyOrMouse keyOrMouse) => keyOrMouse == Keys.None && keyOrMouse == MouseButton.None;
                     }
 
                     Bindings = bindings.ToImmutableDictionary();
+
+                    // Replaces the bind with the current default, if it's still set to one of the earlier (QWERTY) defaults
+                    void MigrateFromOldDefaults(InputType inputType, params KeyOrMouse[] oldQwertyDefaults)
+                    {
+                        KeyOrMouse currentBind = bindings[inputType];
+                        if (oldQwertyDefaults.Any(oldDefault => ToCurrentLayout(oldDefault) == currentBind))
+                        {
+                            bindings[inputType] = defaultBindings[inputType];
+                            gameBoundInputs.Add(inputType);
+                        }
+                    }
                 }
 
                 public KeyMapping WithBinding(InputType type, KeyOrMouse bind)

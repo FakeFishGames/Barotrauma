@@ -1774,7 +1774,7 @@ internal class OutpostBuilderUI : IDisposable
 
         //inflate a bit: the hallway rect here is calculated based on the gaps, but the hallway is actually a bit wider than that
         //inflate by 10 pixels in world space
-        int inflateAmount = (int)(10 * zoom);
+        int inflateAmount = (int)(10 * minimapScale * zoom);
         hallwayRect.Inflate(inflateAmount, inflateAmount);
 
         return hallwayRect.Intersects(uiElementToCheck.Rect);

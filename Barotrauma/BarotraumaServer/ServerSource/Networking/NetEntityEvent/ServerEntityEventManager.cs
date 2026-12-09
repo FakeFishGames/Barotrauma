@@ -202,6 +202,7 @@ namespace Barotrauma.Networking
                     continue;
                 }
 
+                long readStartTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
                 try
                 {
                     if (bufferedEvent.PluginContentPackageHash == VanillaEventHash)
@@ -225,6 +226,15 @@ namespace Barotrauma.Networking
                     GameAnalyticsManager.AddErrorEventOnce("ServerEntityEventManager.Read:ReadFailed" + entityName,
                         GameAnalyticsManager.ErrorSeverity.Error,
                         "Failed to read server event for entity \"" + entityName + "\"!\n" + e.StackTrace.CleanupStackTrace());
+
+                    // Buffered events are read outside the region measured by the DoS protection, so add the time spent on the failed event
+                    // (throwing and logging exceptions is expensive) to the sender's processing time, to make clients that keep sending events
+                    // that make the server throw get slowdown strikes and eventually be kicked.
+                    if (bufferedEvent.Sender != null)
+                    {
+                        double elapsedSeconds = (System.Diagnostics.Stopwatch.GetTimestamp() - readStartTimestamp) / (double)System.Diagnostics.Stopwatch.Frequency;
+                        server.DoSProtection.AddProcessingTime(bufferedEvent.Sender, TimeSpan.FromSeconds(elapsedSeconds));
+                    }
                 }
 
                 bufferedEvent.IsProcessed = true;

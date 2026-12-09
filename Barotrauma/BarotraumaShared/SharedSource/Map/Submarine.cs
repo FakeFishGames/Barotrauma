@@ -573,6 +573,9 @@ namespace Barotrauma
         /// <summary>
         /// Attempt to find a spawn position close to the specified position where the sub doesn't collide with walls/ruins
         /// </summary>
+        /// <param name="spawnPos">Preferred center of the area that needs to be free of walls (e.g. the combined area of an outpost and the sub docked to it).</param>
+        /// <param name="submarineSize">Size of the area that needs to be free of walls. Defaults to the size of this sub.</param>
+        /// <param name="subDockingPortOffset">Horizontal offset of this sub's position relative to the center of the area. Applied once to the returned position.</param>
         public Vector2 FindSpawnPos(Vector2 spawnPos, Point? submarineSize = null, float subDockingPortOffset = 0.0f, int verticalMoveDir = 0)
         {
             Rectangle dockedBorders = GetDockedBorders();
@@ -654,6 +657,7 @@ namespace Barotrauma
                     for (float x = -1; x <= 1; x += 0.2f)
                     {
                         Vector2 xOffset = Vector2.UnitX * minWidth / 2 * x;
+                        //center the raycasts on this sub, not on the center of the area
                         xOffset.X += subDockingPortOffset;
                         if (PickBody(
                             ConvertUnits.ToSimUnits(potentialPos + xOffset),
@@ -677,7 +681,8 @@ namespace Barotrauma
                     potentialPos.Y = closestPickedPos.Y;
                 }
 
-                Vector2 limits = GetHorizontalLimits(new Vector2(potentialPos.X, potentialPos.Y - (dockedBorders.Height * 0.5f * verticalMoveDir)),
+                //pass the ceiling/floor pos (not the center of the sub): GetHorizontalLimits offsets the check by half of minHeight from that, covering the whole area
+                Vector2 limits = GetHorizontalLimits(potentialPos,
                     maxHorizontalMoveAmount: minWidth, minHeight, verticalMoveDir, padding);
                 if (limits.Y - limits.X >= minWidth)
                 {
@@ -729,9 +734,6 @@ namespace Barotrauma
                     }
                 }
 
-                minX += subDockingPortOffset;
-                maxX += subDockingPortOffset;
-
                 return new Vector2(
                     Math.Max(Math.Max(minX, spawnPos.X - maxHorizontalMoveAmount - padding), 0),
                     Math.Min(Math.Min(maxX, spawnPos.X + maxHorizontalMoveAmount + padding), Level.Loaded.Size.X));
@@ -746,23 +748,25 @@ namespace Barotrauma
                 else if (limits.X < 0)
                 {
                     //no wall found at the left side, spawn to the left from the right-side wall
-                    spawnPos.X = limits.Y - minWidth * 0.5f - 100.0f + subDockingPortOffset;
+                    spawnPos.X = limits.Y - minWidth * 0.5f - 100.0f;
                 }
                 else if (limits.Y > Level.Loaded.Size.X)
                 {
                     //no wall found at right side, spawn to the right from the left-side wall
-                    spawnPos.X = limits.X + minWidth * 0.5f + 100.0f + subDockingPortOffset;
+                    spawnPos.X = limits.X + minWidth * 0.5f + 100.0f;
                 }
                 else
                 {
                     //walls found at both sides, use their midpoint
-                    spawnPos.X = (limits.X + limits.Y) / 2 + subDockingPortOffset;
+                    spawnPos.X = (limits.X + limits.Y) / 2;
                 }
                 return spawnPos;
             }
 
             spawnPos.Y = MathHelper.Clamp(spawnPos.Y, dockedBorders.Height / 2 + 10, Level.Loaded.Size.Y - dockedBorders.Height / 2 - padding * 2);
-            return spawnPos - diffFromDockedBorders;
+            //spawnPos is the center of the area, offset it to get the position of this sub
+            //(only done here at the end, so all the checks above operate on the center of the area)
+            return spawnPos + Vector2.UnitX * subDockingPortOffset - diffFromDockedBorders;
         }
 
         public void UpdateTransform(bool interpolate = true)

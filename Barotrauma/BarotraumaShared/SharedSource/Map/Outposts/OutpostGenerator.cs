@@ -355,8 +355,8 @@ namespace Barotrauma
             HallwayEntities.RemoveAll(static e => e.Removed);
 
             var moduleElement = new XElement(nameof(PlacedModule),
-                new XAttribute(nameof(EntityIds), string.Join(",", Entities.Select(e => e.ID))),
-                new XAttribute(nameof(HallwayEntityIds), string.Join(",", HallwayEntities.Select(e => e.ID))),
+                new XAttribute(nameof(EntityIds), string.Join(",", Entities.Where(static e => e is not LinkedSubmarine).Select(e => e.ID))),
+                new XAttribute(nameof(HallwayEntityIds), string.Join(",", HallwayEntities.Where(static e => e is not LinkedSubmarine).Select(e => e.ID))),
                 new XAttribute(nameof(Category), Category),
                 new XAttribute(nameof(SubmarineInfo), Info.Name));
             SerializableProperty.SerializeProperties(this, moduleElement);
@@ -406,7 +406,9 @@ namespace Barotrauma
             }
 
             Submarine sub = null;
-            if (generationParams.OutpostTag.IsEmpty && 
+            //true if we're about to use a pre-built outpost because generating from modules failed (as opposed to the params explicitly requesting a pre-built one)
+            bool isFallbackOutpost = false;
+            if (generationParams.OutpostTag.IsEmpty &&
                 generationParams.OutpostFilePath.IsNullOrEmpty())
             {
                 if (location?.LoadOutpost != null)
@@ -430,12 +432,14 @@ namespace Barotrauma
                     //failed to force the module, abort
                     return null;
                 }
+                isFallbackOutpost = true;
             }
 
             var prebuiltOutpostInfo = ChooseOutpost(generationParams);
-            prebuiltOutpostInfo.Type = SubmarineType.Outpost;            
+            prebuiltOutpostInfo.Type = SubmarineType.Outpost;
             sub = new Submarine(prebuiltOutpostInfo);
             sub.Info.OutpostGenerationParams = generationParams;
+            sub.Info.IsFallbackOutpost = isFallbackOutpost;
             location?.RemoveTakenItems();
             EnableFactionSpecificEntities(sub, location);
             return sub;

@@ -1958,7 +1958,7 @@ namespace Barotrauma
             if (item.Prefab.RequireAmputableLimb)
             {
                 Limb amputableTarget = Character.AnimController.Limbs.FirstOrDefault(l =>
-                    l.HealthIndex == selectedLimbIndex && l.IsAmputable && !l.IsSevered && !l.HiddenByProsthesis);
+                    l.HealthIndex == selectedLimbIndex && l.IsAmputable && !l.IsSevered && !l.ReplacedByProsthesis);
                 if (amputableTarget == null)
                 {
                     // Distinguish between limb choice missing/fundamentally wrong vs limb already having been amputated
@@ -2093,7 +2093,7 @@ namespace Barotrauma
                     }
                 }
 
-                if (Character.AnimController.Limbs.Any(limb => (limb.IsSevered || limb.HiddenByProsthesis) && GetMatchingLimbHealth(limb) == limbHealth))
+                if (Character.AnimController.Limbs.Any(limb => (limb.IsSevered || limb.ReplacedByProsthesis) && GetMatchingLimbHealth(limb) == limbHealth))
                 {
                     color1 = Color.Lerp(color1, Color.Black, 0.9f);
                     color2 = Color.Lerp(color2, Color.Black, 0.9f);

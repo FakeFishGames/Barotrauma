@@ -503,10 +503,10 @@ namespace Barotrauma
 
         private static void ExtractConnectionPanelLinks(XElement component, HashSet<int> ids)
         {
-            var pins = component.Elements("input").Concat(component.Elements("output"));
+            var pins = component.GetChildElements("input", "output");
             foreach (var pin in pins)
             {
-                var links = pin.Elements("link");
+                var links = pin.GetChildElements("link");
                 foreach (var link in links)
                 {
                     int id = link.GetAttributeInt("w", 0);

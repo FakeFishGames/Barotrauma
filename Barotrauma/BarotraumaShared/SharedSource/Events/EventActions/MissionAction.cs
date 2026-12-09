@@ -180,13 +180,28 @@ namespace Barotrauma
                     Mission unlockedMission;
                     if (UnlockInLevelLeadingToLocation)
                     {
-                        LocationConnection randomConnection = unlockLocation.Connections.GetRandomUnsynced();
-                        Location otherLocation = randomConnection.OtherLocation(unlockLocation);
-                        unlockedMission = UnlockMission(campaign, otherLocation, MissionIdentifier, MissionTag,
-                            createMessageBox: CreateUnlockNotification, markLocationAsDiscovered: MarkLocationAsDiscovered,
-                            forceConnection: randomConnection,
-                            random: random, invokingContentPackage: ParentEvent?.Prefab.ContentPackage);
-                        unlockedMission.OriginLocation = otherLocation;
+                        unlockedMission = null;
+                        var matchingPrefabs = MissionPrefab.Prefabs.Where(p => MissionIdentifier.IsEmpty ? p.Tags.Contains(MissionTag) : p.Identifier == MissionIdentifier);
+                        //try the connections in random order, skipping ones where the mission isn't allowed
+                        foreach (LocationConnection randomConnection in unlockLocation.Connections.OrderBy(_ => random.Next()))
+                        {
+                            Location otherLocation = randomConnection.OtherLocation(unlockLocation);
+                            if (!matchingPrefabs.Any(p => p.IsAllowed(from: otherLocation, to: unlockLocation))) { continue; }
+                            unlockedMission = UnlockMission(campaign, otherLocation, MissionIdentifier, MissionTag,
+                                createMessageBox: CreateUnlockNotification, markLocationAsDiscovered: MarkLocationAsDiscovered,
+                                forceConnection: randomConnection,
+                                random: random, invokingContentPackage: ParentEvent?.Prefab.ContentPackage);
+                            if (unlockedMission != null)
+                            {
+                                unlockedMission.OriginLocation = otherLocation;
+                                break;
+                            }
+                        }
+                        if (unlockedMission == null)
+                        {
+                            DebugConsole.AddWarning($"Failed to unlock the mission \"{missionDebugId}\" in any level leading to the location \"{unlockLocation.DisplayName}\".",
+                                ParentEvent?.Prefab.ContentPackage);
+                        }
                     }
                     else
                     {

@@ -1716,6 +1716,11 @@ namespace Barotrauma.Items.Components
                         canSeeTarget = targetCharacter.CanSeeTarget(Item);
                         lastCanSeeTargetCheck = (targetCharacter, canSeeTarget, Timing.TotalTime);
                     }
+                    else
+                    {
+                        //use the cached result between checks, otherwise we'd default to "can see" and aim precisely at the target
+                        canSeeTarget = lastCanSeeTargetCheck.CanSee;
+                    }
                 }
 
                 //if the enemy is inside another sub, aim at the room they're in to make it less obvious that the enemy "knows" exactly where the target is
@@ -1996,7 +2001,7 @@ namespace Barotrauma.Items.Components
                 {
                     if (humanAI.IsTeamHostile(otherTeam) ||
                         //if the target in the player theam, and the user of the turret hostile to the player team?
-                        (otherTeam == CharacterTeamType.Team1 && humanAI.IsInHostileFaction()))
+                        (otherTeam == CharacterTeamType.Team1 && humanAI.IsAggressiveDueToHostileFaction()))
                     {
                         return false;
                     }
@@ -2048,11 +2053,11 @@ namespace Barotrauma.Items.Components
 
             //this is only relevant for Team1 because we're checking for hostile factions (factions with which you have a low reputation, which only exist in the campaign)
             if (User?.AIController is HumanAIController humanAI && sub.TeamID == CharacterTeamType.Team1 &&
-                (humanAI.IsInHostileFaction() || turretTeam is CharacterTeamType.Team2 or CharacterTeamType.None))
+                (humanAI.IsAggressiveDueToHostileFaction() || turretTeam is CharacterTeamType.Team2 or CharacterTeamType.None))
             {
                 return true;
             }
-            return IsFriendlyTeam(sub.TeamID);
+            return !IsFriendlyTeam(sub.TeamID);
         }
 
         private CharacterTeamType GetTurretTeam()

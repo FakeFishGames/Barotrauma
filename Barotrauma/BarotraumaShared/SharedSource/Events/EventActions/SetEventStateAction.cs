@@ -46,13 +46,21 @@ namespace Barotrauma
 #elif SERVER
                 List<Client> targetClients = new List<Client>();
 
-                if (TargetTag.IsEmpty)
+                Identifier targetTag = TargetTag;
+                //traitor event states shouldn't be revealed to non-traitors mid-round (the event would show up in their event log)
+                //at round end it's fine to reveal them (and the round summary uses the traitor results for the state anyway)
+                if (targetTag.IsEmpty && ParentEvent is TraitorEvent && GameMain.GameSession is not { RoundEnding: true })
+                {
+                    targetTag = Tags.AnyTraitor;
+                }
+
+                if (targetTag.IsEmpty)
                 {
                     targetClients = GameMain.Server.ConnectedClients.ToList();
                 }
                 else
                 {
-                    foreach (var target in ParentEvent.GetTargets(TargetTag))
+                    foreach (var target in ParentEvent.GetTargets(targetTag))
                     {
                         if (target is Character character)
                         {

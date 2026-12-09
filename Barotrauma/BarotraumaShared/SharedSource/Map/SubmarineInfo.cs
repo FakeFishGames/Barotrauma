@@ -315,6 +315,12 @@ namespace Barotrauma
         public OutpostGenerationParams OutpostGenerationParams { get; set; }
 
         /// <summary>
+        /// Set when the outpost couldn't be generated from modules and a pre-built outpost was used as a fallback instead.
+        /// Not saved: determined each time the outpost is generated.
+        /// </summary>
+        public bool IsFallbackOutpost { get; set; }
+
+        /// <summary>
         /// NPCs present in the current outpost, grouped by their identifier or tag.
         /// </summary>
         public readonly Dictionary<Identifier, List<Character>> OutpostNPCs = new Dictionary<Identifier, List<Character>>();
@@ -421,6 +427,7 @@ namespace Barotrauma
             IsManuallyOutfitted = original.IsManuallyOutfitted;
             Tags = original.Tags;
             OutpostGenerationParams = original.OutpostGenerationParams;
+            IsFallbackOutpost = original.IsFallbackOutpost;
             LayersHiddenByDefault = original.LayersHiddenByDefault;
             OutpostTags = original.OutpostTags;
             TriggerOutpostMissionEvents = original.TriggerOutpostMissionEvents;

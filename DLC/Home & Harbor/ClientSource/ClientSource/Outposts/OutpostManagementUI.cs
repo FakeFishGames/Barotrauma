@@ -585,17 +585,6 @@ internal class OutpostManagementUI : IDisposable
                 reloadBtn.Visible = false;
             }
         }
-        if (toggleUIButtonNotification != null && 
-            ResearchManager.TryGetResearchManagerForCampaign(GameMain.GameSession?.Campaign, out ResearchManager? researchManager) &&
-            researchPointsResource != null && 
-            GetResourceGenerationForResource(researchPointsResource).Increase > 0)
-        {
-            if (researchManager.ActiveResearch == null || researchManager.ActiveResearch.IsFinished)
-            {
-                toggleUIButtonNotification.Visible = tabs[Tab.Research].NotificationButton.Visible = true;
-                toggleUIButtonNotification.ToolTip = tabs[Tab.Research].NotificationButton.ToolTip = TextManager.Get("outpostbuilderui.researchnotselected");
-            }
-        }
 
         if (isOpen)
         {
@@ -613,6 +602,17 @@ internal class OutpostManagementUI : IDisposable
         }
         else
         {
+            if (toggleUIButtonNotification != null &&
+                ResearchManager.TryGetResearchManagerForCampaign(GameMain.GameSession?.Campaign, out ResearchManager? researchManager) &&
+                researchPointsResource != null &&
+                GetResourceGenerationForResource(researchPointsResource).Increase > 0)
+            {
+                if (researchManager.ActiveResearch == null || researchManager.ActiveResearch.IsFinished)
+                {
+                    toggleUIButtonNotification.Visible = tabs[Tab.Research].NotificationButton.Visible = true;
+                    toggleUIButtonNotification.ToolTip = tabs[Tab.Research].NotificationButton.ToolTip = TextManager.Get("outpostbuilderui.researchnotselected");
+                }
+            }
             UpdateResourceIndicatorVisibilities();
             resourceGeneratorCheckTimer = 0f;
         }
@@ -806,6 +806,7 @@ internal class OutpostManagementUI : IDisposable
             float[] applicableGeneratedAmounts = activeGenerators
                              .SelectMany(rg => rg.ProducedResourcesList.Select(producedResource => (Generator: rg, ProducedResource: producedResource)))
                              .Where(g => g.ProducedResource.Identifier == resource.Identifier && g.ProducedResource.MatchesLocation(resourceLocation))
+                             .Where(g => g.ProducedResource.IsBelowMaxItemCount(mainResource.Manager, useLoadedOutpost: true))
                              .Select(gp => gp.ProducedResource.GetScaledAmount(gp.Generator.AssignedSkillLevel, mainResource.Manager)
                                            * gp.Generator.GetDiminishingReturnMultiplier(mainResource.Manager.OutpostData))
                              .ToArray();

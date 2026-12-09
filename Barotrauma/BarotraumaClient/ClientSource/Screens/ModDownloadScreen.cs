@@ -578,8 +578,22 @@ namespace Barotrauma
                 return;
             }
             string dir = path.RemoveFromEnd(ModReceiver.Extension, StringComparison.OrdinalIgnoreCase);
-            
-            SaveUtil.DecompressToDirectory(path, dir);
+
+            // We already make sure this wont happen, but let's double check anyway to make sure the mod will get extracted
+            // into a subfolder of the download folder, and not e.g. into the game folder
+            string getFullPath(string p) => Path.GetFullPath(p).CleanUpPathCrossPlatform(correctFilenameCase: false).TrimEnd('/');
+            string downloadFolder = getFullPath(Path.GetDirectoryName(path) ?? "");
+            string extractionFolderParent = getFullPath(Path.GetDirectoryName(getFullPath(dir)) ?? "");
+
+            if (!extractionFolderParent.Equals(downloadFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new Exception($"Invalid file name for downloaded mod \"{currentDownload.Name}\" ({Path.GetFileName(path)})");
+            }
+
+            SaveUtil.DecompressToDirectory(path, dir, 
+                // Allow mods that are up to 1GB (the decompressed data is buffered in a MemoryStream, which can't exceed 2GB)
+                maxDecompressedSize: SaveUtil.MaxDecompressedSize * 2);
+
             var result = ContentPackage.TryLoad(Path.Combine(dir, ContentPackage.FileListFileName).CleanUpPathCrossPlatform());
 
             if (!result.TryUnwrapSuccess(out var newPackage))

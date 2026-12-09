@@ -31,7 +31,8 @@ namespace HomeAndHarbor
 
             public readonly Identifier OverrideBlueprintItem;
 
-            public CatalogItem(ItemCatalog parent, CatalogCategory category, ContentXElement element)
+            /// <param name="itemToPlaceOverride">If set, used as the item to place instead of the identifier defined in the element (used for catalog items defined in the item itself).</param>
+            public CatalogItem(ItemCatalog parent, CatalogCategory category, ContentXElement element, ItemPrefab? itemToPlaceOverride = null)
             {
                 catalog = parent;
                 Category = category;
@@ -47,7 +48,7 @@ namespace HomeAndHarbor
                 minSpriteDepth = element.GetAttributeFloat(nameof(minSpriteDepth), Holdable.MinDefaultSpriteDepthEdit);
                 maxSpriteDepth = element.GetAttributeFloat(nameof(maxSpriteDepth), Holdable.MaxDefaultSpriteDepthEdit);
                 defaultSpriteDepth = element.GetAttributeFloat(nameof(defaultSpriteDepth), ItemCatalogBlueprint.UseItemSpriteDepth);
-                itemToPlace = ItemPrefab.Find(name: "", element.GetAttributeIdentifier(nameof(Identifier), def: ""));
+                itemToPlace = itemToPlaceOverride ?? ItemPrefab.Find(name: "", element.GetAttributeIdentifier(nameof(Identifier), def: ""));
                 DisallowAttachingOverTags = element.GetAttributeIdentifierImmutableHashSet(nameof(DisallowAttachingOverTags), ImmutableHashSet<Identifier>.Empty);
                 OverrideBlueprintItem = element.GetAttributeIdentifier(nameof(OverrideBlueprintItem), def: "");
 
@@ -140,8 +141,15 @@ namespace HomeAndHarbor
                 return IsResearched() && HasResources(character, client, availableResources);
             }
 
-            public void Purchase(Character character, Client? client = null)
+            public void Purchase(Character? character, Client? client = null)
             {
+                //the character can be null or removed e.g. if the purchase is confirmed during a round transition
+                if (character is not { Removed: false, Inventory: not null })
+                {
+                    DebugConsole.AddWarning($"Attempted to purchase {itemToPlace?.Name ?? "an item"} from a catalog without a valid character.");
+                    return;
+                }
+
                 if (!UpgradeResourceCost.TryTakeResources(resourceCosts, character)) { return; }
 
                 if (GameMain.GameSession?.Campaign is { } campaign && !campaign.TryPurchase(client, cost))
@@ -200,7 +208,66 @@ namespace HomeAndHarbor
 
                 CatalogItems = items.ToImmutableArray();
             }
+
+            /// <summary>
+            /// Creates an empty category (used when an item defines a catalog item in a category the catalog itself doesn't define)
+            /// </summary>
+            public CatalogCategory(Identifier identifier)
+            {
+                Identifier = identifier;
+                CatalogItems = ImmutableArray<CatalogItem>.Empty;
+            }
+
+            public void AddCatalogItem(CatalogItem catalogItem)
+            {
+                CatalogItems = CatalogItems.Add(catalogItem);
+            }
+
+            /// <summary>
+            /// Removes the catalog items that place the specified item.
+            /// </summary>
+            public void RemoveCatalogItems(ItemPrefab itemToPlace)
+            {
+                foreach (CatalogItem catalogItem in CatalogItems.Where(c => c.ItemToPlace == itemToPlace))
+                {
+                    catalogItem.Remove();
+                }
+                CatalogItems = CatalogItems.RemoveAll(c => c.ItemToPlace == itemToPlace);
+            }
         }
+
+        /// <summary>
+        /// Finds the CatalogItem elements defined in items (instead of the catalog itself) that target the specified catalog.
+        /// The catalog is matched by its identifier or one of its tags. Ordered deterministically, the indices of the catalog items are used in network messages.
+        /// </summary>
+        public static IEnumerable<(ItemPrefab ItemToPlace, ContentXElement Element)> GetCatalogItemElementsDefinedInItems(ItemPrefab catalogPrefab)
+        {
+            foreach (ItemPrefab itemPrefab in ItemPrefab.Prefabs.OrderBy(static p => p.UintIdentifier).ThenBy(static p => p.Identifier.Value))
+            {
+                foreach (ContentXElement catalogItemElement in itemPrefab.ConfigElement.GetChildElements(nameof(CatalogItem)))
+                {
+                    Identifier[] targetCatalogs = catalogItemElement.GetAttributeIdentifierArray(CatalogAttributeName, []);
+                    if (targetCatalogs.Length == 0)
+                    {
+                        DebugConsole.AddWarning($"Error in item {itemPrefab.Identifier}: {nameof(CatalogItem)} element doesn't define which catalog(s) the item should be added to (attribute \"{CatalogAttributeName}\").");
+                        continue;
+                    }
+                    if (targetCatalogs.Any(c => c == catalogPrefab.Identifier || catalogPrefab.Tags.Contains(c)))
+                    {
+                        yield return (itemPrefab, catalogItemElement);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Name of the attribute that defines which catalog(s) a CatalogItem defined in an item should be added to.
+        /// </summary>
+        private const string CatalogAttributeName = "catalog";
+        /// <summary>
+        /// Name of the attribute that defines which category a CatalogItem defined in an item should be added to.
+        /// </summary>
+        private const string CategoryAttributeName = "category";
 
         public static readonly Identifier ReclaimableTag = "detachable".ToIdentifier();
 
@@ -260,15 +327,61 @@ namespace HomeAndHarbor
                 switch (subElement.Name.ToString().ToLowerInvariant())
                 {
                     case "category":
-                        CatalogCategory category = new CatalogCategory(this, subElement);
-                        catalogItems.AddRange(category.CatalogItems);
-                        category.CatalogItems.ForEach(c => { if (c.ItemToPlace != null) { catalogPrefabs.Add(c.ItemToPlace); } });
-                        categories.Add(category);
+                        categories.Add(new CatalogCategory(this, subElement));
                         break;
                 }
             }
 
+            LoadCatalogItemsDefinedInItems();
+
+            foreach (CatalogCategory category in categories)
+            {
+                catalogItems.AddRange(category.CatalogItems);
+                category.CatalogItems.ForEach(c => { if (c.ItemToPlace != null) { catalogPrefabs.Add(c.ItemToPlace); } });
+            }
+
             InitProjectSpecific(element);
+        }
+
+        /// <summary>
+        /// Adds the catalog items defined in items (as opposed to the catalog itself), allowing mods to add items to catalogs without overriding the whole catalog.
+        /// An item-defined catalog item replaces any existing catalog item that places the same item.
+        /// </summary>
+        private void LoadCatalogItemsDefinedInItems()
+        {
+            bool removedAny = false;
+            foreach ((ItemPrefab itemToPlace, ContentXElement catalogItemElement) in GetCatalogItemElementsDefinedInItems(item.Prefab))
+            {
+                Identifier categoryIdentifier = catalogItemElement.GetAttributeIdentifier(CategoryAttributeName, Identifier.Empty);
+                if (categoryIdentifier.IsEmpty)
+                {
+                    DebugConsole.AddWarning($"Error in item {itemToPlace.Identifier}: {nameof(CatalogItem)} element doesn't define the category of the item (attribute \"{CategoryAttributeName}\").");
+                    continue;
+                }
+
+                foreach (CatalogCategory existingCategory in categories)
+                {
+                    if (existingCategory.CatalogItems.Any(c => c.ItemToPlace == itemToPlace))
+                    {
+                        existingCategory.RemoveCatalogItems(itemToPlace);
+                        removedAny = true;
+                    }
+                }
+
+                CatalogCategory? category = categories.Find(c => c.Identifier == categoryIdentifier);
+                if (category == null)
+                {
+                    category = new CatalogCategory(categoryIdentifier);
+                    categories.Add(category);
+                }
+                category.AddCatalogItem(new CatalogItem(this, category, catalogItemElement, itemToPlace));
+            }
+
+            if (removedAny)
+            {
+                //the replaced item may have been the only one in its category
+                categories.RemoveAll(static c => c.CatalogItems.IsEmpty);
+            }
         }
 
         public override void OnItemLoaded()
@@ -281,8 +394,11 @@ namespace HomeAndHarbor
 
         partial void InitProjectSpecific(ContentXElement element);
 
+        partial void RemoveProjectSpecific();
+
         protected override void RemoveComponentSpecific()
         {
+            RemoveProjectSpecific();
             catalogItems.ForEach(static catalogItem => catalogItem.Remove());
             base.RemoveComponentSpecific();
         }

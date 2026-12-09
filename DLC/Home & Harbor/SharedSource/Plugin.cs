@@ -300,6 +300,7 @@ public partial class Plugin : IBarotraumaPlugin
         ContentFileRegistrar.RegisterContentFile<TechnologyRecipeUnlockFile>();
         ContentFileRegistrar.RegisterContentFile<OutpostSwappableInfoFile>();
         ContentFileRegistrar.RegisterContentFile<OutpostCatalogFile>();
+        ContentFileRegistrar.RegisterContentFile<OutpostSettingsFile>();
 
         EventActionRegistrar.RegisterEventAction<SetOutpostOwnershipAction>();
         EventActionRegistrar.RegisterEventAction<OutpostCeasefireAction>();
@@ -327,6 +328,8 @@ public partial class Plugin : IBarotraumaPlugin
         EventActionRegistrar.RegisterEventAction<TryTriggerResourceMissionAction>();
         EventActionRegistrar.RegisterEventAction<DiscoverLocationAction>();
         EventActionRegistrar.RegisterEventAction<UnlockMissionToUnvisitedLocationAction>();
+        EventActionRegistrar.RegisterEventAction<SetOutpostConqueredAction>();
+        EventActionRegistrar.RegisterEventAction<CheckOutpostConqueredAction>();
 
         AIObjectiveRegistrar.RegisterObjectiveFactory(new AIObjectiveRanchingSpecificPenFactory());
 

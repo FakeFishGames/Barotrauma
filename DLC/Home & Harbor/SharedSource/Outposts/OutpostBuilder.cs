@@ -586,6 +586,14 @@ internal static partial class OutpostBuilder
         if (GameMain.NetworkMember is { IsClient: true }) { return; }
         if (worldStepsSinceLastVisit <= 0) { return; }
 
+        //staffed workstations keep N machines clean (they never get oily), see WorkstationComponent.MachinesMaintained
+        int maintainedMachinesRemaining = WorkstationComponent.WorkstationComponents
+            .Where(ws =>
+                ws.Item.Submarine == outpost &&
+                ws.GetAssignedCharacters.Any(c => c != null && !c.Removed && !c.IsDead))
+            .Sum(ws => ws.MachinesMaintained);
+
+        var dirtiableMachines = new List<Item>();
         foreach (var item in outpost.GetItems(alsoFromConnectedSubs: true))
         {
             if (item.CurrentHull == null) { continue; }
@@ -599,8 +607,25 @@ internal static partial class OutpostBuilder
             var repairable = item.GetComponent<Repairable>();
             if (repairable == null || !repairable.RequiredSkills.Any(s => s != null && s.Identifier == "mechanical")) { continue; }
 
-            //5% chance of a machine getting dirty per world step
-            float dirtProbability = worldStepsSinceLastVisit / 20.0f;
+            dirtiableMachines.Add(item);
+        }
+
+        //pick the maintained machines at random, so it's not always the same ones (item order) that stay clean.
+        //Only the server does this (clients return above), so no need to sync the RNG.
+        dirtiableMachines.Shuffle(Rand.RandSync.Unsynced);
+
+        foreach (var item in dirtiableMachines)
+        {
+            //machines maintained by a staffed mechanic's workstation don't get dirty
+            //(only the outpost's own machines: not ones in a docked sub, which the workstation's staff can't be tending to)
+            if (maintainedMachinesRemaining > 0 && item.Submarine == outpost)
+            {
+                maintainedMachinesRemaining--;
+                continue;
+            }
+
+            //5% chance of a machine getting dirty per world step (scaled by OutpostSettings)
+            float dirtProbability = worldStepsSinceLastVisit / 20.0f * OutpostSettings.CurrentOilDecalChanceMultiplier;
             if (Rand.Range(0.0f, 1.0f) > dirtProbability) { continue; }
             item.CurrentHull.AddDecal("oilyspatter".ToIdentifier(),
                 item.WorldPosition + Rand.Vector(Rand.Range(0.0f, Math.Min(item.RectHeight, item.RectWidth) * 0.25f)),
@@ -629,7 +654,7 @@ internal static partial class OutpostBuilder
             dirtyAmount = Math.Min(dirtyAmount, maxDirtinessPerWorldStep);
             if (dirtyAmount <= 0.0f) { continue; }
 
-            hull.DirtyAllSections(dirtyAmount / 100.0f * worldStepsSinceLastVisit, gradientToBottom: true, requiresUpdate: true);
+            hull.DirtyAllSections(dirtyAmount / 100.0f * worldStepsSinceLastVisit * OutpostSettings.CurrentHullDirtinessMultiplier, gradientToBottom: true, requiresUpdate: true);
         }
     }
 
@@ -655,13 +680,33 @@ internal static partial class OutpostBuilder
             }
         }
 
-        var infestableVents = outpost.GetItems(alsoFromConnectedSubs: true)
-            .Where(item => item.GetComponent<InfestableVentComponent>() != null && item.CurrentHull != null)
+        var allVents = outpost.GetItems(alsoFromConnectedSubs: true)
+            .Where(item => item.CurrentHull != null)
             .Select(item => item.GetComponent<InfestableVentComponent>())
-            .Where(vent => vent.CanBeInfested);
+            .OfType<InfestableVentComponent>()
+            .ToList();
 
-        int maxVentsToInfest = outpost.OutpostModules.Count / 2;
-        int infestedVents = infestableVents.Count(vent => vent.IsInfested);
+        //vents in wet rooms (e.g. airlocks) can no longer be infested: clear infestations that started before that rule existed (older saves)
+        foreach (var vent in allVents)
+        {
+            if (vent.IsInfested && vent.Item.CurrentHull.IsWetRoom)
+            {
+                vent.RemoveInfestation();
+            }
+        }
+
+        var infestableVents = allVents.Where(vent => vent.CanBeInfested).ToList();
+
+        //no infestations in small outposts (3 modules or fewer), max 1 with 4-10 modules, max 2 with 11 or more
+        int moduleCount = outpost.OutpostModules.Count;
+        int maxVentsToInfest = moduleCount switch
+        {
+            <= 3 => 0,
+            <= 10 => 1,
+            _ => 2
+        };
+        //count every infested vent toward the cap, including ones that can't be infested again (e.g. non-interactable)
+        int infestedVents = allVents.Count(vent => vent.IsInfested);
 
         foreach (var vent in infestableVents)
         {
@@ -1412,6 +1457,19 @@ internal static partial class OutpostBuilder
             {
                 bank.Give(pendingModule.ModulePrefab.Price);
             }
+            
+            // Also "refund" the items taken to build the module to the current character
+            Character? characterToGive = client?.Character;
+            if (GameMain.NetworkMember is null)
+            {
+                characterToGive = Character.Controlled;
+            }
+
+            // If the character's inventory is full, just dump the items on the floor, so the player sees them and can deal with them or let the bots clean them up
+            Vector2 spawnPosition =
+                characterToGive?.WorldPosition ??
+                WayPoint.GetRandom(SpawnType.Human, sub: outpost)?.WorldPosition ?? // use a human spawnpoint as fallback so the items at least end up inside
+                outpost.WorldPosition;
 
             foreach (var itemIdentifier in pendingModule.ItemsTakenToBuild)
             {
@@ -1421,30 +1479,9 @@ internal static partial class OutpostBuilder
                     continue;
                 }
 
-                Character? characterToGive = client?.Character;
-                if (GameMain.NetworkMember is null)
+                Entity.Spawner.AddItemToSpawnQueue(itemPrefab, spawnPosition, onSpawned: (Item item) =>
                 {
-                    characterToGive = Character.Controlled;
-                }
-
-                Entity.Spawner.AddItemToSpawnQueue(itemPrefab, characterToGive?.WorldPosition ?? outpost.WorldPosition, onSpawned: (Item item) =>
-                {
-                    if (characterToGive != null)
-                    {
-                        if (characterToGive.Inventory.TryPutItem(item, user: null, item.AllowedSlots))
-                        {
-                            return;
-                        }
-                    }
-
-                    // Put the item in a free storage item if the character inventory is full or there's no character to give the items to
-                    foreach (Item storageItem in outpost.GetItems(alsoFromConnectedSubs: true).Where(static i => i.OwnInventory != null && !i.HiddenInGame))
-                    {
-                        if (storageItem.OwnInventory.TryPutItem(item, user: null, item.AllowedSlots))
-                        {
-                            break;
-                        }
-                    }
+                    characterToGive?.Inventory?.TryPutItem(item, user: null, item.AllowedSlots);
                 });
             }
         }
@@ -1513,12 +1550,14 @@ internal static partial class OutpostBuilder
     /// </summary>
     public static void RepositionWireNodes(Submarine outpost)
     {
+        //nothing is moving, no need to do anything
+        if (outpost.OutpostModules.None(HallwayNeedsRebuild)) { return; }
+
         HashSet<Wire> processedWires = new HashSet<Wire>();
 
+        //go through all the modules, not just the moving ones: wires between modules that stay in place might go through a hallway that's being rebuilt
         foreach (var module in outpost.OutpostModules)
         {
-            if (module.TemporaryMoveOffset.NearlyEquals(Vector2.Zero)) { continue; }
-
             foreach (var entity in module.Entities)
             {
                 if (entity is not Item item) { continue; }
@@ -1534,8 +1573,6 @@ internal static partial class OutpostBuilder
 
                         List<Vector2> wireNodes = wire.GetNodes();
                         if (wireNodes.None()) { continue; }
-                        //if the other side of the wire is not connected to some another module, no need to move it
-                        if (wire.Connections.None(c => c != null && !module.Entities.Contains(c.Item))) { continue; }
 
                         PlacedModule? moduleWireIsIn = outpost.OutpostModules.FirstOrDefault(m => m.Entities.Contains(wire.Item));
 
@@ -1546,23 +1583,26 @@ internal static partial class OutpostBuilder
 
                         for (int i = 0; i < wireNodes.Count; i++)
                         {
-                            Hull? hull = Hull.FindHull(wireNodes[i] + wirePositionOffset, guess: item.CurrentHull, useWorldCoordinates: true);
-
-                            //remove nodes from hallways (it'd be really tricky to reposition them considering there might not even be a hallway after we're done moving the modules)
-                            if (outpost.OutpostModules.Any(m => m.HallwayEntities.Contains(hull)))
-                            {
-                                continue;
-                            }
+                            Vector2 nodeWorldPos = wireNodes[i] + wirePositionOffset;
+                            Hull? hull = Hull.FindHull(nodeWorldPos, guess: item.CurrentHull, useWorldCoordinates: true);
 
                             //which module currently contains this node?
                             PlacedModule? nodeModule =
                                 outpost.OutpostModules.FirstOrDefault(m => m.Entities.Contains(hull) || m.HallwayEntities.Contains(hull)) ??
                                 //use the previous module as a fallback -> if the wire goes outside hulls, it's probably still attached to somewhere near the previous module (e.g. some outside structure)
-                                prevModule;
+                                prevModule ??
+                                //no previous module (the wire starts outside hulls) -> move with the module the wire is in
+                                moduleWireIsIn;
 
                             //how much should this node move?
                             Vector2 desiredMovement =
                                 nodeModule?.TemporaryMoveOffset ?? Vector2.Zero;
+                            //nodes in a hallway that's being rebuilt should stay at the same relative position along the hallway
+                            if (nodeModule != null && nodeModule.HallwayEntities.Contains(hull) &&
+                                TryGetRepositionedHallwayPosition(nodeModule, nodeWorldPos, out Vector2 newNodeWorldPos))
+                            {
+                                desiredMovement = newNodeWorldPos - nodeWorldPos;
+                            }
 
                             //how much movement already happened automatically because the wire entity itself belongs to this module?
                             Vector2 alreadyAppliedMovement = moduleWireIsIn?.TemporaryMoveOffset ?? Vector2.Zero;
@@ -1580,53 +1620,104 @@ internal static partial class OutpostBuilder
     }
 
 
+    /// <summary>
+    /// Updates which module each item belongs to, so the items move with the module (and get removed with it):
+    /// - Movable items (pickable, or loose physics items) belong to the module whose hull they're in. Hulls in a hallway belong to the module the hallway leads to.
+    /// - Contained items belong to the same module as their root container.
+    /// - Connected wires belong to the module of the 1st item they're connected to.
+    /// - Static items, and movable items outside the hulls, stay in the module they're already in.
+    /// </summary>
     public static void RefreshEntitiesInModules(Submarine outpost, IEnumerable<PlacedModule> modules)
     {
         foreach (var module in modules)
         {
             module.Entities.RemoveAll(e => e.Removed);
         }
+
+        Dictionary<MapEntity, PlacedModule> entityOwners = new();
+        Dictionary<Hull, PlacedModule> hullOwners = new();
+        HashSet<MapEntity> hallwayEntities = new();
         foreach (var module in modules)
         {
-            var hulls = module.Entities.Where(e => e is Hull).Cast<Hull>();
-            foreach (var item in Item.ItemList)
+            foreach (var entity in module.Entities)
             {
-                if (module.Entities.Contains(item)) { continue; }
-                if (module.HallwayEntities.Contains(item)) { continue; }
-                if (item.FindParentInventory(inv => inv is CharacterInventory) != null) { continue; }
-                if (item.IsDisabled) { continue; }
-
-                bool isLooseItemInHull =
-                    item.CurrentHull != null && hulls.Contains(item.CurrentHull) &&
-                    item.body is { Enabled: true, BodyType: FarseerPhysics.BodyType.Dynamic };
-                bool isContainedInHull = item.RootContainer?.CurrentHull != null && hulls.Contains(item.RootContainer.CurrentHull);
-                bool hasBeenAttachedDuringRound = 
-                    item.GetComponent<Holdable>() is { Attachable: true, Attached: true } holdable && 
-                    //the item must have been deattached at some point - if it hasn't been,
-                    //it must still be attached to the module where it was initially attached,
-                    //and we don't need to move it to another module
-                    holdable.DeattachedDuringRound &&
-                    holdable.AttachTargetStructure != null &&
-                    module.Entities.Contains(holdable.AttachTargetStructure);
-                bool isWireConnectedToThisModule =
-                    item.GetComponent<Wire>() is Wire wire && 
-                    //let the 1st non-null connection decide which module to save the wire in
-                    wire.Connections.FirstOrDefault(c => c != null) is Connection firstConnection && module.Entities.Contains(firstConnection.Item);
-
-                if (isLooseItemInHull || isContainedInHull || hasBeenAttachedDuringRound || isWireConnectedToThisModule)
-                {
-                    module.Entities.Add(item);
-
-                    foreach (var otherModule in modules)
-                    {
-                        if (otherModule == module) { continue; }
-                        if (otherModule.Entities.Contains(item))
-                        {
-                            otherModule.Entities.Remove(item);
-                        }
-                    }
-                }
+                entityOwners[entity] = module;
+                if (entity is Hull hull) { hullOwners[hull] = module; }
             }
+            foreach (var entity in module.HallwayEntities)
+            {
+                hallwayEntities.Add(entity);
+                //the hallway is regenerated when the module it leads to is moved, so items in it should move with that module (see RepositionHallwayItems)
+                if (entity is Hull hull) { hullOwners[hull] = module; }
+            }
+        }
+
+        //contained items and connected wires are assigned after the other items, because they follow the module of the container/connected item
+        List<Item> containedItems = new();
+        List<(Item item, Connection firstConnection)> connectedWires = new();
+        foreach (var item in Item.ItemList)
+        {
+            if (hallwayEntities.Contains(item)) { continue; }
+            if (item.IsDisabled) { continue; }
+            if (item.FindParentInventory(inv => inv is CharacterInventory) != null) { continue; }
+
+            if (item.RootContainer != null)
+            {
+                containedItems.Add(item);
+                continue;
+            }
+            //let the 1st non-null connection decide which module to save the wire in
+            if (item.GetComponent<Wire>() is Wire wire && wire.Connections.FirstOrDefault(c => c != null) is Connection firstConnection)
+            {
+                connectedWires.Add((item, firstConnection));
+                continue;
+            }
+
+            //the hulls of adjacent modules often overlap at the doorways: if the item is in a hull of the module it's already in, let that module take priority
+            //(e.g. a motion detector next to a hatch between two modules placed right against each other would otherwise get claimed by the other module)
+            if (entityOwners.TryGetValue(item, out PlacedModule? currentModule) &&
+                currentModule.Entities.Any(e => e is Hull hull && Submarine.RectContains(hull.WorldRect, item.WorldPosition)))
+            {
+                continue;
+            }
+
+            if (GetModuleItemIsIn(item, hullOwners) is PlacedModule moduleItemIsIn)
+            {
+                SetOwnerModule(item, moduleItemIsIn);
+            }
+            else if (!entityOwners.ContainsKey(item) &&
+                item.GetComponent<Holdable>() is { Attached: true, AttachTargetStructure: Structure attachTarget } &&
+                entityOwners.TryGetValue(attachTarget, out PlacedModule? attachTargetModule))
+            {
+                //attached outside the hulls and doesn't belong to any module yet: use the module of the wall it's attached to
+                SetOwnerModule(item, attachTargetModule);
+            }
+        }
+        foreach (var item in containedItems)
+        {
+            //keep the contents in the same module as the container, otherwise e.g. removing the module the contents came from would delete them
+            if (entityOwners.TryGetValue(item.RootContainer, out PlacedModule? containerModule))
+            {
+                SetOwnerModule(item, containerModule);
+            }
+        }
+        foreach (var (wireItem, firstConnection) in connectedWires)
+        {
+            if (entityOwners.TryGetValue(firstConnection.Item, out PlacedModule? connectedModule))
+            {
+                SetOwnerModule(wireItem, connectedModule);
+            }
+        }
+
+        void SetOwnerModule(Item item, PlacedModule module)
+        {
+            if (entityOwners.TryGetValue(item, out PlacedModule? currentModule))
+            {
+                if (currentModule == module) { return; }
+                currentModule.Entities.Remove(item);
+            }
+            module.Entities.Add(item);
+            entityOwners[item] = module;
         }
 
         foreach (var module in modules)
@@ -1654,6 +1745,93 @@ internal static partial class OutpostBuilder
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Which module's hull (or hallway hull) is the item in? Returns null for static items, which should stay in the module they were placed in.
+    /// </summary>
+    private static PlacedModule? GetModuleItemIsIn(Item item, Dictionary<Hull, PlacedModule> hullOwners)
+    {
+        if (!IsItemMovableBetweenModules(item)) { return null; }
+        //find the hull instead of using CurrentHull, it may be outdated for items without an active body (e.g. ones attached to a wall)
+        Hull? hull = Hull.FindHull(item.WorldPosition, item.CurrentHull);
+        if (hull == null || !hullOwners.TryGetValue(hull, out PlacedModule? module)) { return null; }
+        return module;
+    }
+
+    private static bool IsItemMovableBetweenModules(Item item)
+    {
+        return 
+            //doors are pickable (they can be forced open), but they're static
+            (item.GetComponent<Pickable>() != null && item.GetComponent<Door>() == null) ||
+            item.body is { Enabled: true, BodyType: FarseerPhysics.BodyType.Dynamic };
+    }
+
+    /// <summary>
+    /// Does the hallway leading to the module need to be removed and regenerated, i.e. has the module at either end of it been moved (<see cref="PlacedModule.TemporaryMoveOffset"/>)?
+    /// </summary>
+    public static bool HallwayNeedsRebuild(PlacedModule module)
+    {
+        return
+            !module.TemporaryMoveOffset.NearlyEquals(Vector2.Zero) ||
+            (module.PreviousModule != null && !module.PreviousModule.TemporaryMoveOffset.NearlyEquals(Vector2.Zero));
+    }
+
+    /// <summary>
+    /// Repositions the items in the hallways that are being rebuilt because the modules at either end are being moved (<see cref="HallwayNeedsRebuild"/>),
+    /// keeping them at the same relative position along the hallway when it gets longer or shorter.
+    /// </summary>
+    public static void RepositionHallwayItems(Submarine outpost)
+    {
+        foreach (var module in outpost.OutpostModules)
+        {
+            if (!HallwayNeedsRebuild(module)) { continue; }
+            HashSet<Hull> hallwayHulls = module.HallwayEntities.OfType<Hull>().ToHashSet();
+            if (hallwayHulls.None()) { continue; }
+
+            foreach (var entity in module.Entities)
+            {
+                if (entity is not Item item) { continue; }
+                if (item.Container != null) { continue; }
+                //the nodes of connected wires are handled in RepositionWireNodes
+                if (item.GetComponent<Wire>() is Wire wire && wire.Connections.Any(c => c != null)) { continue; }
+
+                if (item.GetComponent<Door>() != null || item.GetComponent<Ladder>() != null) { continue; }
+                Hull? hull = Hull.FindHull(item.WorldPosition, item.CurrentHull);
+                if (hull == null || !hallwayHulls.Contains(hull)) { continue; }
+                if (!TryGetRepositionedHallwayPosition(module, item.WorldPosition, out Vector2 newPos)) { continue; }
+
+                //the item will be moved by the module's offset along with the rest of the module's entities
+                Vector2 moveAmount = newPos - item.WorldPosition - module.TemporaryMoveOffset;
+                if (moveAmount.LengthSquared() < 0.00001f) { continue; }
+                item.Move(moveAmount);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Where should a position in the hallway leading to the module be moved when the hallway is rebuilt (<see cref="HallwayNeedsRebuild"/>)?
+    /// Keeps the position at the same relative position along the hallway when it gets longer or shorter.
+    /// </summary>
+    private static bool TryGetRepositionedHallwayPosition(PlacedModule module, Vector2 worldPosition, out Vector2 newPosition)
+    {
+        newPosition = worldPosition;
+        if (!HallwayNeedsRebuild(module)) { return false; }
+        if (module.ThisGap == null || module.PreviousGap == null || module.PreviousModule == null) { return false; }
+
+        //the hallway runs from the previous module's gap to this module's gap
+        Vector2 start = module.PreviousGap.WorldPosition;
+        Vector2 end = module.ThisGap.WorldPosition;
+        Vector2 newStart = start + module.PreviousModule.TemporaryMoveOffset;
+        Vector2 newEnd = end + module.TemporaryMoveOffset;
+        Vector2 hallwayDir = end - start;
+        if (hallwayDir.LengthSquared() < 1.0f) { return false; }
+
+        Vector2 posInHallway = worldPosition - start;
+        float t = Vector2.Dot(posInHallway, hallwayDir) / hallwayDir.LengthSquared();
+        Vector2 perpendicularOffset = posInHallway - hallwayDir * t;
+        newPosition = newStart + (newEnd - newStart) * t + perpendicularOffset;
+        return true;
     }
 #endregion
 }

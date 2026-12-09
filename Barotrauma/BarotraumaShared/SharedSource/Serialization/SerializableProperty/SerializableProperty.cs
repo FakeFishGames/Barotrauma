@@ -1011,7 +1011,12 @@ namespace Barotrauma
             }
         }
 
-        public static void SerializeProperties(ISerializableEntity obj, XElement element, bool saveIfDefault = false, bool ignoreEditable = false)
+        /// <summary>
+        /// Serializes the <see cref="SerializableProperty">serializable properties</see> of an entity to an XML element.
+        /// </summary>
+        /// <param name="saveIfDefault">Should the property be saved if it's set to its default value?</param>
+        /// <param name="alwaysSaveEditableProperties">Should Editable properties be always saved, regardless if they're set to their default values?</param>
+        public static void SerializeProperties(ISerializableEntity obj, XElement element, bool saveIfDefault = false, bool alwaysSaveEditableProperties = true)
         {
             var saveProperties = GetProperties<Serialize>(obj);
             foreach (var property in saveProperties)
@@ -1024,17 +1029,24 @@ namespace Barotrauma
                     //only save 
                     //  - if the attribute is saveable and it's different from the default value
                     //  - or can be changed in-game or in the editor
-                    bool save = false;
+                    bool shouldSave = false;
+                    bool isSaveableProperty = false;
                     foreach (var attribute in property.Attributes.OfType<Serialize>())
                     {
+                        isSaveableProperty |= attribute.IsSaveable == IsPropertySaveable.Yes;
                         if ((attribute.IsSaveable == IsPropertySaveable.Yes && !XMLExtensions.DefaultValueEquals(attribute.DefaultValue, value)) ||
-                            (!ignoreEditable && property.Attributes.OfType<Editable>().Any()))
+                            (alwaysSaveEditableProperties && property.Attributes.OfType<Editable>().Any()))
                         {
-                            save = true;
+                            shouldSave = true;
                             break;
                         }
                     }
-                    if (!save) continue;
+                    if (!shouldSave)
+                    {
+                        //the value has been set back to default: remove the old value from the element if there is one (e.g. when saving in the character editor)
+                        if (isSaveableProperty) { element.GetAttribute(property.Name)?.Remove(); }
+                        continue;
+                    }
                 }
 
                 string stringValue;

@@ -331,6 +331,9 @@ namespace Barotrauma.Items.Components
 
         private bool OnCollision(Fixture f1, Fixture f2, Contact contact)
         {
+            //don't hit sensor triggers, but don't disable the contact either (the trigger may need it to affect the weapon)
+            if (TriggerComponent.IsTriggerComponentSensor(f2)) { return true; }
+
             if (User == null || User.Removed)
             {
                 impactQueue.Enqueue(f2);
@@ -387,7 +390,7 @@ namespace Barotrauma.Items.Components
                     }
                     hitTargets.Add(targetStructure);
                 }
-                else if ((f2.Body.UserData as Item ?? f2.UserData as Item) is Item targetItem)
+                else if ((f2.Body.UserData as Item ?? f2.UserData as Item ?? TriggerComponent.GetTriggerComponentItem(f2)) is Item targetItem)
                 {
                     if (AllowHitMultiple)
                     {
@@ -446,7 +449,7 @@ namespace Barotrauma.Items.Components
             Limb targetLimb = target.UserData as Limb;
             Character targetCharacter = targetLimb?.character ?? target.UserData as Character;
             Structure targetStructure = target.UserData as Structure ?? targetFixture.UserData as Structure;
-            Item targetItem = target.UserData is Holdable h ? h.Item : target.UserData as Item ?? targetFixture.UserData as Item;
+            Item targetItem = target.UserData is Holdable h ? h.Item : target.UserData as Item ?? targetFixture.UserData as Item ?? TriggerComponent.GetTriggerComponentItem(targetFixture);
             Entity targetEntity = targetCharacter ?? targetStructure ?? targetItem ?? target.UserData as Entity;
 
             Attack activeAttack = Attack;

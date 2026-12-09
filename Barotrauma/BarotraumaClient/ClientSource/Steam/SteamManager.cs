@@ -16,8 +16,13 @@ namespace Barotrauma.Steam
         private static readonly List<Identifier> initializationErrors = new List<Identifier>();
         public static IReadOnlyList<Identifier> InitializationErrors => initializationErrors;
 
+        /// <summary>
+        /// Cached value of <see cref="Steamworks.SteamClient.IsLoggedOn"/>.
+        /// </summary>
+        private static bool isLoggedOn;
+
         private static bool IsInitializedProjectSpecific
-            => Steamworks.SteamClient.IsValid && Steamworks.SteamClient.IsLoggedOn;
+            => Steamworks.SteamClient.IsValid && isLoggedOn;
 
         private static void InitializeProjectSpecific()
         {
@@ -26,6 +31,13 @@ namespace Barotrauma.Steam
             try
             {
                 Steamworks.SteamClient.Init(AppID, false);
+
+                isLoggedOn = Steamworks.SteamClient.IsLoggedOn;
+                // unsubscribe first in case initialization is attempted more than once
+                Steamworks.SteamUser.OnSteamServersConnected -= OnSteamServersConnected;
+                Steamworks.SteamUser.OnSteamServersConnected += OnSteamServersConnected;
+                Steamworks.SteamUser.OnSteamServersDisconnected -= OnSteamServersDisconnected;
+                Steamworks.SteamUser.OnSteamServersDisconnected += OnSteamServersDisconnected;
 
                 if (IsInitialized)
                 {
@@ -94,6 +106,16 @@ namespace Barotrauma.Steam
             }
             
             SteamTimelineManager.Initialize();
+        }
+
+        private static void OnSteamServersConnected()
+        {
+            isLoggedOn = true;
+        }
+
+        private static void OnSteamServersDisconnected()
+        {
+            isLoggedOn = false;
         }
 
         public static bool NetworkingDebugLog { get; private set; } = false;

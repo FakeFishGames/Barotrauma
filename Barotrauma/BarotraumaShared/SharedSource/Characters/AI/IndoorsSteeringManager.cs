@@ -935,13 +935,26 @@ namespace Barotrauma
             {
                 nextNodePosition = Submarine.GetRelativeSimPosition(nextNodePosition, node.Waypoint.Submarine, nextNode.Waypoint.Submarine);
             }
+
             bool nextNodeAboveWaterLevel = nextNode.Waypoint.CurrentHull != null && nextNode.Waypoint.CurrentHull.Surface < nextNode.Waypoint.Position.Y;
-            if (!character.CanClimb && node.Waypoint.Stairs == null && nextNode.Waypoint.Stairs == null)
+            bool onStairs = node.Waypoint.Stairs != null || nextNode.Waypoint.Stairs != null;
+            float rise = nextNodePosition.Y - node.Position.Y;
+            //need to climb if:
+            // - going up more than the spacing of ladder waypoints, and steeper than 45 degrees (a gentler slope is a walkable ramp)
+            // - not on stairs
+            // - the upper node is above water, and we're not starting from water (otherwise we can just swim up)
+            bool needsToClimb =
+                rise > ConvertUnits.ToSimUnits(WayPoint.LadderWaypointInterval) * 0.8f &&
+                rise > Math.Abs(nextNodePosition.X - node.Position.X) &&
+                !onStairs &&
+                nextNodeAboveWaterLevel && !node.Waypoint.IsInWater;
+            if (needsToClimb)
             {
-                if (node.Waypoint.Ladders != null && nextNode.Waypoint.Ladders != null && (!nextNode.Waypoint.Ladders.Item.IsInteractable(character) || character.BothHandsDisabled) ||
-                    (nextNodePosition.Y - node.Position.Y > 1.0f && //more than one sim unit to climb up
-                     nextNodeAboveWaterLevel)) //upper node not underwater
+                //either node on a ladder counts (e.g. stepping from the floor to the bottom of a hanging ladder, or from the top of the ladder to the floor)
+                Ladder ladder = nextNode.Waypoint.Ladders ?? node.Waypoint.Ladders;
+                if (ladder == null || !character.CanClimb || !ladder.Item.IsInteractable(character))
                 {
+                    //nothing to climb, or can't climb it
                     return null;
                 }
             }

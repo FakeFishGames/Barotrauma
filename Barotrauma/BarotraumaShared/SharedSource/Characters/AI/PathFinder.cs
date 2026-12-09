@@ -544,6 +544,10 @@ namespace Barotrauma
                             {
                                 // Set searched and invalid.
                                 nextNode.state = -1;
+                                // The node can't be reached via this connection, but it may still be reachable via some other connection
+                                // (e.g. can't climb up to a node, but can get to it from above).
+                                // Infinite G so that any valid route found later replaces this one in the check below.
+                                nextNode.G = float.PositiveInfinity;
                             }
                             break;
                         }

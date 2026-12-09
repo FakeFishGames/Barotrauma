@@ -121,7 +121,7 @@ namespace Barotrauma.Items.Components
             MaxPlayerConnectableWires = element.GetAttributeInt("maxplayerconnectablewires", MaxWires);
             wires = new HashSet<Wire>();
 
-            IsOutput = element.Name.ToString() == "output";
+            IsOutput = element.Name.ToString().Equals("output", StringComparison.OrdinalIgnoreCase);
             Name = element.GetAttributeString("name", IsOutput ? "output" : "input");
 
             int displayOrder;

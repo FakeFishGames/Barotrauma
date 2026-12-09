@@ -875,6 +875,7 @@ namespace Barotrauma
             AssignRelayToServer("unbindkey", false);
             AssignRelayToServer("savebinds", false);
             AssignRelayToServer("spreadsheetexport", false);
+            AssignRelayToServer("gameversion", false);
 #if DEBUG
             AssignRelayToServer("startgchelper", true);
             AssignRelayToServer("gcprint", true);

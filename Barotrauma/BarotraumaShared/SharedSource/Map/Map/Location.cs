@@ -1103,33 +1103,6 @@ namespace Barotrauma
                 LoadLocationTypeChange(element);
             }
 
-            string[] takenItemStr = element.GetAttributeStringArray("takenitems", Array.Empty<string>());
-            foreach (string takenItem in takenItemStr)
-            {
-                string[] takenItemSplit = takenItem.Split(';');
-                if (takenItemSplit.Length != 4)
-                {
-                    DebugConsole.ThrowError($"Error in saved location: could not parse taken item data \"{takenItem}\"");
-                    continue;
-                }
-                if (!ushort.TryParse(takenItemSplit[1], out ushort id))
-                {
-                    DebugConsole.ThrowError($"Error in saved location: could not parse taken item id \"{takenItemSplit[1]}\"");
-                    continue;
-                }
-                if (!int.TryParse(takenItemSplit[2], out int containerIndex))
-                {
-                    DebugConsole.ThrowError($"Error in saved location: could not parse taken container index \"{takenItemSplit[2]}\"");
-                    continue;
-                }
-                if (!ushort.TryParse(takenItemSplit[3], out ushort moduleIndex))
-                {
-                    DebugConsole.ThrowError($"Error in saved location: could not parse taken item module index \"{takenItemSplit[3]}\"");
-                    continue;
-                }
-                takenItems.Add(new TakenItem(takenItemSplit[0].ToIdentifier(), id, containerIndex, moduleIndex));
-            }
-
             //backwards compatibility (previously we didn't track how long it's been since the character was killed)
             var killedCharacterIdentifiers = element.GetAttributeIntArray("killedcharacters", Array.Empty<int>()).ToHashSet();
             foreach (int killedCharacterIdentifier in killedCharacterIdentifiers)
@@ -1207,6 +1180,36 @@ namespace Barotrauma
             foreach (XElement killedCharacterElement in element.GetChildElements("killedcharacter"))
             {
                 killedCharacters.Add(new KilledCharacter(killedCharacterElement));
+            }
+
+            // Clients register taken items locally at round end too, and their view of the items can differ from the server's.
+            // The server's list must win, since RemoveTakenItems runs during outpost generation and any difference would desync entity IDs.
+            takenItems.Clear();
+            string[] takenItemStr = element.GetAttributeStringArray("takenitems", Array.Empty<string>());
+            foreach (string takenItem in takenItemStr)
+            {
+                string[] takenItemSplit = takenItem.Split(';');
+                if (takenItemSplit.Length != 4)
+                {
+                    DebugConsole.ThrowError($"Error in saved location: could not parse taken item data \"{takenItem}\"");
+                    continue;
+                }
+                if (!ushort.TryParse(takenItemSplit[1], out ushort id))
+                {
+                    DebugConsole.ThrowError($"Error in saved location: could not parse taken item id \"{takenItemSplit[1]}\"");
+                    continue;
+                }
+                if (!int.TryParse(takenItemSplit[2], out int containerIndex))
+                {
+                    DebugConsole.ThrowError($"Error in saved location: could not parse taken container index \"{takenItemSplit[2]}\"");
+                    continue;
+                }
+                if (!ushort.TryParse(takenItemSplit[3], out ushort moduleIndex))
+                {
+                    DebugConsole.ThrowError($"Error in saved location: could not parse taken item module index \"{takenItemSplit[3]}\"");
+                    continue;
+                }
+                takenItems.Add(new TakenItem(takenItemSplit[0].ToIdentifier(), id, containerIndex, moduleIndex));
             }
 
             foreach (var storeElement in element.GetChildElements("store"))

@@ -122,6 +122,16 @@ namespace Barotrauma
 
         public void ModifyItemQuantityInSellCrate(Identifier storeIdentifier, ItemPrefab itemPrefab, int changeInQuantity)
         {
+            if (changeInQuantity > 0 && 
+                !CanAddEntries(
+                    items: SoldItems, 
+                    storeIdentifier: storeIdentifier, 
+                    maxEntries: MaxSoldItemsPerList,
+                    newEntryCount: ItemsInSellCrate.Values.Sum(storeItems => storeItems.Sum(item => item.Quantity)) + changeInQuantity)) 
+            { 
+                return; 
+            }
+
             if (GetSellCrateItem(storeIdentifier, itemPrefab) is { } item)
             {
                 item.Quantity += changeInQuantity;
@@ -163,6 +173,12 @@ namespace Barotrauma
                 DebugConsole.LogError($"Error selling items at {Location}: no store with identifier \"{storeIdentifier}\" exists.\n{Environment.StackTrace.CleanupStackTrace()}");
                 return;
             }
+
+            if (!CanAddEntries(SoldItems, storeIdentifier, MaxSoldItemsPerList, itemsToSell.Sum(i => i.Quantity))) 
+            { 
+                return;
+            }
+
             var storeSpecificSoldItems = GetSoldItems(storeIdentifier, create: true);
             foreach (var item in itemsToSell)
             {

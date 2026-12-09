@@ -251,8 +251,8 @@ namespace Barotrauma.Steam
             SteamTimelineManager.Update(deltaTime);
 #endif
 
-            if (!IsInitialized) { return; }
-
+            // no IsInitialized check here: callbacks need to run even if the client has been logged off,
+            // otherwise we'd never receive the callback that tells us the connection to Steam has been restored
             if (Steamworks.SteamClient.IsValid) { Steamworks.SteamClient.RunCallbacks(); }
             if (Steamworks.SteamServer.IsValid) { Steamworks.SteamServer.RunCallbacks(); }
         }

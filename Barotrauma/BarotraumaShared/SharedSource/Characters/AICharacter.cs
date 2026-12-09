@@ -73,7 +73,7 @@ namespace Barotrauma
                     float characterDistSqr = GetDistanceSqrToClosestPlayer();
 #else
                     //clients base the simple physics distance on the distance to controlled character or camera
-                    float characterDistSqr = Vector2.Distance(Controlled?.WorldPosition ?? Screen.Selected.Cam.WorldViewCenter, WorldPosition);
+                    float characterDistSqr = Vector2.DistanceSquared(Controlled?.WorldPosition ?? Screen.Selected.Cam.WorldViewCenter, WorldPosition);
 #endif
 #if CLIENT
                     //on-screen characters must never be in simple-physics mode client-side, no matter how far from the character or camera

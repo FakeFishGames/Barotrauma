@@ -1422,7 +1422,7 @@ namespace Barotrauma
             public virtual bool Serialize(ContentXElement element = null, bool recursive = true)
             {
                 element ??= Element;
-                SerializableProperty.SerializeProperties(this, element, saveIfDefault: false, ignoreEditable: true);
+                SerializableProperty.SerializeProperties(this, element, saveIfDefault: false, alwaysSaveEditableProperties: false);
                 if (recursive)
                 {
                     SubParams.ForEach(sp => sp.Serialize(recursive: true));

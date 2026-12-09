@@ -134,6 +134,11 @@ namespace Barotrauma
                 Abandon = true;
                 return;
             }
+
+            //reset steering - if this objective is being acted on rather than one of the subobjectives,
+            //it means the bot is trying to "think" what to do now, and should not keep moving wherever they were moving to
+            HumanAIController.SteeringManager.Reset();
+
             ItemToContain = item ?? character.Inventory.FindItem(it => 
                 CheckItem(it) && 
                 //ignore items already in the container, unless we're trying to place to a specific slot, and the item's not in it

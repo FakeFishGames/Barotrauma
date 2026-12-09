@@ -457,11 +457,14 @@ namespace Barotrauma.Items.Components
         }
 
         /// <summary>
-        /// Health value for when the plant is considered to be as healthy as it can be, calculated based on <see cref="HealthPerVine"/> and the current number of vines.
+        /// Health value for when the plant is considered to be as healthy as it can be, calculated based on <see cref="BaseHealth"/>, <see cref="HealthPerVine"/> and the current number of vines.
         /// </summary>
         public float MaxHealth { get; set; }
-        
-        [Serialize(12f, IsPropertySaveable.Yes, "How much each vine adds to the plant's maximum health.")]
+
+        [Serialize(100f, IsPropertySaveable.Yes, "Base maximum health of the plant, regardless of the number of vines.")]
+        public float BaseHealth { get; set; }
+
+        [Serialize(12f, IsPropertySaveable.Yes, "How much each vine adds to the plant's maximum health, on top of the base health.")]
         public float HealthPerVine { get; set; }
         
         [Serialize(0.25f, IsPropertySaveable.Yes, "How much health the plant recovers per second when no issues are present.")]
@@ -657,9 +660,9 @@ namespace Barotrauma.Items.Components
                 DebugConsole.AddWarning($"Error in {nameof(Growable)} ({item.Name}): {nameof(UnderfertilizedThreshold)} is larger than {nameof(OverfertilizedThreshold)}.",
                     contentPackage: item.ContentPackage);
             }
-            if (HealthPerVine <= 0.0f)
+            if (BaseHealth + HealthPerVine <= 0.0f)
             {
-                DebugConsole.AddWarning($"Error in {nameof(Growable)} ({item.Name}): {nameof(HealthPerVine)} must be set to greater than 0, the growable's MaxHealth is always a multiple of it.",
+                DebugConsole.AddWarning($"Error in {nameof(Growable)} ({item.Name}): {nameof(BaseHealth)} + {nameof(HealthPerVine)} must be greater than 0, otherwise the growable's MaxHealth can be 0.",
                     contentPackage: item.ContentPackage);
             }
 
@@ -1255,7 +1258,8 @@ namespace Barotrauma.Items.Components
         private void UpdateMaxHealth()
         {
             float previousMaxHealth = MaxHealth;
-            MaxHealth = Math.Max(HealthPerVine, HealthPerVine * Vines.Count);
+            //Ensure the plant always starts with some health (10) even if the BaseHealth and HealthPerVine are set to 0.
+            MaxHealth = Math.Max(BaseHealth + HealthPerVine * Vines.Count, 10);
             if (previousMaxHealth > 0.0f)
             {
                 Health *= MaxHealth / previousMaxHealth;

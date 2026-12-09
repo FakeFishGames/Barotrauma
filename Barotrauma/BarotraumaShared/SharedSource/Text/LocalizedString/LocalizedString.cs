@@ -76,6 +76,16 @@ namespace Barotrauma
                 : EmptyString;
         public static implicit operator LocalizedString(char value) => new RawLString(value.ToString());
 
+        /// <summary>
+        /// Creates a raw string from text written directly in content XML (instead of a text tag),
+        /// performing the same symbol replacements as for texts in text packs (e.g. \n -> new line).
+        /// Should not be used for strings that come from players (e.g. text typed in a text box).
+        /// </summary>
+        public static LocalizedString FromXmlText(string value)
+            => !value.IsNullOrEmpty()
+                ? new RawLString(TextPack.PerformXmlSymbolReplacements(value))
+                : EmptyString;
+
         public static LocalizedString operator+(LocalizedString left, LocalizedString right)
         {
             // If either side of the concatenation is an empty string,

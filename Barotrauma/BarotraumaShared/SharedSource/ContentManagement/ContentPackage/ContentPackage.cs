@@ -318,6 +318,7 @@ namespace Barotrauma
         public readonly ImmutableArray<string> AltNames;
         public string Path { get; private set; }
         public string Dir => Barotrauma.IO.Path.GetDirectoryName(Path) ?? "";
+
         public readonly Option<ContentPackageId> UgcId;
 
         public readonly Option<ContentPath> ModIconPath;
@@ -702,7 +703,22 @@ namespace Barotrauma
             }
             return LoadResult.Success;
         }
-        
+
+        /// <summary>
+        /// Is the given path inside this package's folder
+        /// </summary>
+        public bool IsInsideDir(string path)
+        {
+            string dir = System.IO.Path.GetFullPath(Dir);
+
+            if (!dir.EndsWith(System.IO.Path.DirectorySeparatorChar))
+            {
+                dir += System.IO.Path.DirectorySeparatorChar;
+            }
+
+            return System.IO.Path.GetFullPath(path).StartsWith(dir, StringComparison.OrdinalIgnoreCase);
+        }
+
         public IEnumerable<ContentPackageManager.LoadProgress> LoadContentEnumerable()
         {
             DebugConsole.Log($"Loading content package {Name}");

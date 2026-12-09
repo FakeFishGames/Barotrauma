@@ -1,4 +1,94 @@
 ﻿-------------------------------------------------------------------------------------------------------------------------------------------------
+v1.15.38.1 (DLC Companion Update Hotfix 1)
+-------------------------------------------------------------------------------------------------------------------------------------------------
+
+Changes:
+- Civilian submarines no longer act aggressively towards you just because their faction is hostile to you (they still fight back if attacked).
+- The connection panels in NPC submarines are locked, to prevent beating them too easily by rewiring (e.g. making the outer hatches stay open).
+- NPC crews now react to you attacking their submarine from the outside with handheld weapons or explosives.
+- Submarine encounter missions no longer give you reputation for defending the submarine against monsters if its crew is already dead or if you've attacked the submarine.
+- The light colors of door buttons and standalone buttons can be edited in-game.
+
+Farming fixes and improvements:
+- The planter's "Empty" button no longer removes the plant: it only empties the water, fertilizer and salt from the planter. Emptying the planters of someone else's plants is treated the same as uprooting them.
+- Plants have a base health on top of the health added by each vine, making freshly planted seeds less fragile.
+- Plants are slightly more lenient about water levels before they start drying out.
+- Aquatic poppies grow faster, can grow 3 vines instead of 2, use less water, and look better.
+- Salt vine is more resistant to overwatering.
+- The descriptions of plants and planters mention special growing conditions (e.g. bananas requiring space, slime bacteria and yeast shrooms being harmed by light) and that planters can be powered.
+- The planter's inspection panel stays open while planting, uprooting or emptying the planter.
+- Fixed the water, fertilizer and salt headings in the planter's inspection view not being translated.
+
+Multiplayer:
+- The server list can show up to 1250 servers instead of 500, prioritizing servers with more players. Servers with no owner are no longer listed.
+- Fixed an exploit that allowed modified clients to slow down or freeze servers by sending malformed store purchase data or data that causes errors on the server.
+- Fixed exploits that allowed malicious servers to make clients write files outside the mod download folder (or overwrite executables on Linux and macOS), or to make clients run out of memory with malformed compressed files.
+- Fixed the round duration not being synced with clients who join mid-round, which could make e.g. the work shift counter show different numbers for different players.
+- Fixed rare crashes caused by monsters aiming ranged attacks (client-side in multiplayer).
+- Fixed a multiplayer desync caused by clients keeping their own list of items taken from outposts, instead of updating it when receiving the campaign state from the server.
+- Fixed a server crash in PvP when no-one in the second team votes for a submarine.
+- Fixed severed limbs getting reattached if a client takes long enough to load for their character to go braindead.
+- Fixed the "gameversion" console command being relayed to the server when used as a client.
+
+Fixes:
+- Fixed outposts sometimes spawning too close to level walls for the sub to dock with them (an old bug that resurfaced). We also now added an in-game hint about being able to enter the outpost by swimming inside it, shown when you're about to dock with your first outpost in the campaign.
+- Fixed sprite-only lights (such as the ones on doors) counting towards the submarine editor's light limit. Also fixed the editor sometimes claiming you're above the light limit when saving, even if the light counter said otherwise.
+- Fixed the map generator sometimes assigning the same faction to biome gate outposts.
+- Fixed alien ruins sometimes spawning in a position that blocks the main path through the level.
+- Fixed a crash when enabling or disabling a submarine layer that contains docking ports.
+- Fixed alien assembly device containers not being possible to break open with melee weapons or plasma cutters.
+- Fixed military submarines (e.g. hostile-faction ambushes) attacking civilian submarines.
+- Fixed bots sometimes continuing to walk towards some direction (e.g. against a wall) when trying to put items in containers.
+- Fixed the "refuel devices" order not being available as a contextual order.
+- Fixed items getting dumped into duffel bags when loading a singleplayer save in which a character has items that spawn with built-in contained items (e.g. some prosthetics).
+- Fixed the friend list in the server browser flickering when it has just the right amount of friends to almost fill the list.
+- Fixed customized device values (e.g. fabrication speed or oxygen generation) getting lost when swapping a device to another one and back.
+- Fixed upgrades getting applied multiple times to some properties (e.g. turret spotlight range, reactor output) when swapping devices.
+- Fixed limbs getting severed by damage that's reduced or completely blocked by talents, afflictions or resistances.
+- Fixed monsters and characters without hands trying to use ladders even if there's another path available.
+- Fixed an erroneous warning about duplicate keybinds.
+- Fixed special characters getting escaped in text entered by players, which e.g. made it impossible to write \n in a regex component's expression.
+- Fixed the inflate deformation used by some creatures (e.g. crawlers, latchers) being far too strong at the center, causing some parts of their bodies to look distorted.
+- Fixed feet snapping to a weird-looking pose when stopping after walking left.
+- Fixed structures whose collisions have been disabled in the submarine editor getting their collisions re-enabled when the layer they're in is disabled and re-enabled.
+- Fixed characters who've lost limbs not turning into husks.
+- Fixed an issue that sometimes caused longer-than-normal loading times when starting a round.
+- Fixed a crash when browsing submarines in the submarine store.
+- Fixed a crash when the round ends while someone is outside the submarines with stolen items. Stolen items you manage to take outside the outpost are now yours to keep.
+- Fixed bots operating turrets being able to see and aim at enemies through walls.
+- Fixed damaging a beacon station causing a reputation loss with the faction that owned the outpost at the start of the level.
+- Fixed Orca's mechanic spawnpoints not giving mechanics the correct ID card tags.
+- Fixed "invalid clamped force" errors when cutting a crawler egg with a plasma cutter.
+- Fixed small creatures (e.g. hammerhead spawns and swarm feeders) inside the submarine raising the event intensity so high that no further events trigger.
+- Fixed the "Quickfixer" talent buff being healable in the medical clinic.
+- Fixed combat diving suits, abyss diving suits and slipsuits giving more titanium-aluminium alloy when deconstructed than they take to fabricate.
+- Fixed picking up an item also picking up hidden items stacked with it (e.g. wires hidden by the submarine's designer).
+- Added translations for the texts added in this hotfix, and fixed various issues in the Chinese translations.
+- Fixed a minor performance issue caused by checking the Steam login status several times per frame.
+- Fixed the reactor's turbine output adjusting twice as fast as it should.
+- Fixed medics spamming messages about characters with minor injuries at the start of each round.
+- Fixed a potential crash (stack overflow) caused by unusual hull setups in custom submarines.
+
+Modding:
+- Prosthetics can be configured to not hide the limb they replace (using HideLimb on the wearable sprites), making it possible e.g. to draw something on top of the normal limb.
+- Fixed prosthetics defined in a character's job not getting equipped despite equip="true".
+- Fixed OnSevered status effects that target the limb not being able to apply afflictions on it.
+- Fixed some code mods failing to load on dedicated servers due to mismatching library versions.
+- IsCriminal can be set using status effects.
+- Submarine encounter missions support IgnoreFactionHostility, which makes the crew not act aggressively towards the player just because their faction is hostile to the player. Enabled by default for FriendlyNPC crews.
+- Added a TargetLocation attribute to CheckDifficultyAction. By default, it still checks the difficulty of the currently loaded level, but in missions it can be set to MissionStartLocation or MissionEndLocation to check the difficulty of the level at the start location or the destination of the mission instead.
+- Planters have a HasLivingPlant property, which can be used in conditionals (e.g. IsActiveConditionals).
+- Fixed a crash caused by turrets with no move sound, and turrets' start and end sounds using the move sound's volume.
+- NPC conversations support metadata requirements, which make them only appear if some campaign metadata is true or false.
+- Fixed a mod that overrides a vanilla item making the item's vanilla variants look for their own textures in the mod's folder.
+- Fixed an infinite recursion when decompiling some code mods in the Workshop menu.
+- Fixed the character editor not saving a value that's been changed back to its default.
+- Plugins (code mods) can only load .dll assemblies and native libraries from inside their own content package folder, and the native libraries of signed plugins must be covered by the signature.
+- Fixed a null reference exception in TagAction's TagByPlayerSubmarine when the submarine's docking port isn't inside a hull.
+- Fixed a crash when a MissionAction with UnlockInLevelLeadingToLocation fails to find a level to unlock the mission in.
+- Fixed an inverted team check in turrets' outpost targeting, which could affect modded content (e.g. a submarine assault mission against a friendly outpost).
+
+-------------------------------------------------------------------------------------------------------------------------------------------------
 v1.15.34.1 (DLC Companion Update)
 -------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -53,7 +143,7 @@ Miscellaneous changes and additions:
 - Added Mule, a new Transport class starter submarine.
 - New "customize" tab in the submarine upgrade UI, used for swapping turrets and other devices.
 - New pulse laser ammo types: EMP (effective against e.g. fractal guardians) and overcharged (effective against submarines and outposts).
-- Added an AI order for refueling devices (such as reactors). When bots reload something, they put the removed item (e.g. an empty fuel rod, oxygen tank or turret ammo) where it belongs instead of dropping it.
+- Added an AI order for refueling devices (such as ethanol power generators). When bots reload something, they put the removed item (e.g. an empty fuel rod, oxygen tank or turret ammo) where it belongs instead of dropping it.
 - Added the Ethanol Power Generator, a small generator that burns ethanol and provides a modest amount of power.
 - Missions unlocked by random mission events (e.g. cargo, salvage and monster missions) expire if you don't take them on within 3 world steps.
 - Valves can be rewired, and their "on" light is now green.
