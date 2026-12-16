@@ -650,6 +650,11 @@ namespace Barotrauma
         public bool StartItemsGiven;
 
         /// <summary>
+        /// Has the character already been spawned and given their items before?
+        /// </summary>
+        public bool HasSavedState => StartItemsGiven || InventoryData != null;
+
+        /// <summary>
         /// Newly hired bot that hasn't spawned yet
         /// </summary>
         public bool IsNewHire;
@@ -1749,21 +1754,13 @@ namespace Barotrauma
             XElement charElement = new XElement("Character");
 
             charElement.Add(
-                new XAttribute("name", Name),
-                new XAttribute("originalname", OriginalName),
+                new XAttribute("name", Name ?? string.Empty),
+                new XAttribute("originalname", OriginalName ?? string.Empty),
                 new XAttribute("speciesname", SpeciesName),
-                new XAttribute("tags", string.Join(",", Head.Preset.TagSet)),
                 new XAttribute("salary", Salary),
                 new XAttribute("experiencepoints", ExperiencePoints),
                 new XAttribute("additionaltalentpoints", AdditionalTalentPoints),
                 new XAttribute(nameof(talentResetCount), TalentResetCount),
-                new XAttribute("hairindex", Head.HairIndex),
-                new XAttribute("beardindex", Head.BeardIndex),
-                new XAttribute("moustacheindex", Head.MoustacheIndex),
-                new XAttribute("faceattachmentindex", Head.FaceAttachmentIndex),
-                new XAttribute("skincolor", XMLExtensions.ColorToString(Head.SkinColor)),
-                new XAttribute("haircolor", XMLExtensions.ColorToString(Head.HairColor)),
-                new XAttribute("facialhaircolor", XMLExtensions.ColorToString(Head.FacialHairColor)),
                 new XAttribute("startitemsgiven", StartItemsGiven),
                 new XAttribute("personality", PersonalityTrait?.Identifier ?? Identifier.Empty),
                 new XAttribute("refundpoints", TalentRefundPoints),
@@ -1772,6 +1769,19 @@ namespace Barotrauma
                 new XAttribute(nameof(IsOnReserveBench), IsOnReserveBench),
                 new XAttribute("renamingenabled", RenamingEnabled)
             );
+
+            if (Head != null)
+            {
+                charElement.Add(
+                    new XAttribute("tags", string.Join(",", Head.Preset?.TagSet ?? Enumerable.Empty<Identifier>())),
+                    new XAttribute("hairindex", Head.HairIndex),
+                    new XAttribute("beardindex", Head.BeardIndex),
+                    new XAttribute("moustacheindex", Head.MoustacheIndex),
+                    new XAttribute("faceattachmentindex", Head.FaceAttachmentIndex),
+                    new XAttribute("skincolor", XMLExtensions.ColorToString(Head.SkinColor)),
+                    new XAttribute("haircolor", XMLExtensions.ColorToString(Head.HairColor)),
+                    new XAttribute("facialhaircolor", XMLExtensions.ColorToString(Head.FacialHairColor)));
+            }
 
             if (HumanPrefabIds != default)
             {
@@ -1797,9 +1807,12 @@ namespace Barotrauma
                 }
             }
 
-            // The override may have received skill changes that haven't been copied back to the actual job yet
-            SyncSkillsFromJobOverride();
-            ActualJob.Save(charElement);
+            if (ActualJob != null)
+            {
+                // The override may have received skill changes that haven't been copied back to the actual job yet
+                SyncSkillsFromJobOverride();
+                ActualJob.Save(charElement);
+            }
 
             XElement savedStatElement = new XElement("savedstatvalues");
             foreach (var statValuePair in SavedStatValues)

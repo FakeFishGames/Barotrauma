@@ -26,7 +26,7 @@ public class OutpostCreatureManager
     {
         if (GameMain.GameSession?.StartLocation == null) { return; }
         var outpostData = PersistentOutpostData.GetPersistentOutpostData(GameMain.GameSession.StartLocation);
-        outpostData.CreatureManager?.RefreshCreatures();
+        outpostData.CreatureManager?.RefreshCreatures(leavingOutpost: true);
     }
 
     /// <summary>
@@ -134,8 +134,10 @@ public class OutpostCreatureManager
     /// outpost creature infos that do not contain these characters and creates new 
     /// ones for new characters.
     /// </summary>
-    private void RefreshCreatures()
+    private void RefreshCreatures(bool leavingOutpost)
     {
+        if (GameMain.NetworkMember is { IsClient: true }) { return; }
+
         List<Character> validCreatures = Character.CharacterList.Where(ShouldSaveCreature).ToList();
 
         foreach (OutpostCreatureInfo info in creatureInfos.ToList())
@@ -160,6 +162,14 @@ public class OutpostCreatureManager
             }
 
             GetOrAddCreatureInfo(creature);
+        }
+
+        if (leavingOutpost)
+        {
+            foreach (OutpostCreatureInfo info in creatureInfos)
+            {
+                info.StoreStateOnLeavingOutpost();
+            }
         }
     }
 

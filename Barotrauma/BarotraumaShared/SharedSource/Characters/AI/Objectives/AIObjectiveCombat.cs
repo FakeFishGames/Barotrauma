@@ -751,6 +751,11 @@ namespace Barotrauma
             }
         }
 
+        /// <summary>
+        /// Melee weapons that only prefer (not require) some contained items, e.g. the kinetic hammer's phosphorus.
+        /// </summary>
+        private static bool IsUsableWhenEmpty(ItemComponent weapon) => weapon is MeleeWeapon { UsableWhenEmpty: true };
+
         private Item FindWeapon(out ItemComponent weaponComponent) => GetWeapon(FindWeaponsFromInventory(), out weaponComponent);
 
         private static ItemComponent GetWeaponComponent(Item item) => 
@@ -788,7 +793,7 @@ namespace Barotrauma
             {
                 priority *= 5;
             }
-            if (weapon.IsEmpty(character))
+            if (weapon.IsEmpty(character) && !IsUsableWhenEmpty(weapon))
             {
                 if (weapon is RangedWeapon && !canSeekAmmo)
                 {
@@ -1043,6 +1048,7 @@ namespace Barotrauma
         private void GetWeapons(Item item, ICollection<ItemComponent> weaponList)
         {
             if (item == null) { return; }
+            if (item.IsInsideUnequippedProsthesis(character)) { return; }
             foreach (var component in item.Components)
             {
                 if (ignoredWeapons.Contains(component)) { continue; }
@@ -1064,7 +1070,7 @@ namespace Barotrauma
         private bool Equip()
         {
             if (character.BothHandsDisabled) { return false; }
-            if (WeaponComponent.IsEmpty(character))
+            if (WeaponComponent.IsEmpty(character) && !IsUsableWhenEmpty(WeaponComponent))
             {
                 return false;
             }
@@ -1425,12 +1431,13 @@ namespace Barotrauma
         /// Reloads the ammunition found in the inventory.
         /// If seekAmmo is true, tries to get find the ammo elsewhere.
         /// </summary>
-        /// <returns>True if the weapon was reloaded successfully.</returns>
+        /// <returns>True if the weapon was reloaded successfully, or is usable without reloading.</returns>
         private bool Reload(bool seekAmmo)
         {
             if (WeaponComponent == null) { return false; }
             if (Weapon.OwnInventory == null) { return true; }
-            if (!Weapon.IsInteractable(character)) { return false; }
+            // The items of swappable prostheses can be hidden (DrawActiveItem="false"), which shouldn't prevent reloading them
+            if (!Weapon.IsInteractable(character, allowHiddenItems: Weapon.ProstheticSwappableIndex >= 0)) { return false; }
             HumanAIController.UnequipEmptyItems(Weapon, allowDestroying: !character.IsOnPlayerTeam);
             ImmutableHashSet<Identifier> ammunitionIdentifiers = null;
             if (WeaponComponent.RequiredItems.ContainsKey(RelatedItem.RelationType.Contained))
@@ -1469,6 +1476,11 @@ namespace Barotrauma
             }
             if (!WeaponComponent.IsEmpty(character))
             {
+                return true;
+            }
+            else if (IsUsableWhenEmpty(WeaponComponent))
+            {
+                // Works without the preferred items, so it's ready to use and not worth seeking them (nor ignoring the weapon if they can't be found).
                 return true;
             }
             else if (IsOffensiveOrArrest && seekAmmo && ammunitionIdentifiers != null)

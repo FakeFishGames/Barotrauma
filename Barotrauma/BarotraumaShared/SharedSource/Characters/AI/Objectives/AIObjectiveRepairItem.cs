@@ -96,7 +96,7 @@ namespace Barotrauma
         protected override bool CheckObjectiveState()
         {
             IsCompleted = Item.IsFullCondition;
-            if (character.IsOnPlayerTeam && IsCompleted && IsRepairing())
+            if (character.IsOnPlayerTeamOrPlayerOutpostDweller && IsCompleted && IsRepairing())
             {
                 character.Speak(TextManager.GetWithVariable("DialogItemRepaired", "[itemname]", Item.Name, FormatCapitals.Yes).Value, null, 0.0f, "itemrepaired".ToIdentifier(), 10.0f);
             }
@@ -214,7 +214,7 @@ namespace Barotrauma
                     }
                     if (Abandon)
                     {
-                        if (character.IsOnPlayerTeam && IsRepairing())
+                        if (character.IsOnPlayerTeamOrPlayerOutpostDweller && IsRepairing())
                         {
                             character.Speak(TextManager.GetWithVariable("DialogCannotRepair", "[itemname]", Item.Name, FormatCapitals.Yes).Value, null, 0.0f, "cannotrepair".ToIdentifier(), 10.0f);
                         }
@@ -259,7 +259,7 @@ namespace Barotrauma
                     onAbandon: () =>
                     {
                         Abandon = true;
-                        if (character.IsOnPlayerTeam && IsRepairing())
+                        if (character.IsOnPlayerTeamOrPlayerOutpostDweller && IsRepairing())
                         {
                             character.Speak(TextManager.GetWithVariable("DialogCannotRepair", "[itemname]", Item.Name, FormatCapitals.Yes).Value, null, 0.0f, "cannotrepair".ToIdentifier(), 10.0f);
                         }

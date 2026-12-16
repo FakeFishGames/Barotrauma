@@ -55,7 +55,18 @@ namespace Barotrauma
 
         private GUITickBox[] missionTypeTickBoxes;
         private GUIListBox missionTypeList;
-        
+
+        /// <summary>
+        /// Custom <see cref="HintManager"/> hint, ignored once the player has seen the DLC mission types in the mission type list.
+        /// </summary>
+        private static readonly Identifier DLCMissionsSeenHintTag = "dlcmissionsseen".ToIdentifier();
+
+        /// <summary>
+        /// Icons pointing out the DLC missions in the game mode list and the mission type list.
+        /// Hidden when (re)entering the lobby if the player has already seen the missions.
+        /// </summary>
+        private readonly List<GUIImage> dlcMissionHintIcons = new List<GUIImage>();
+
         public GUITextBox LevelSeedBox { get; private set; }
 
         private GUIButton joinOnGoingRoundButton;
@@ -612,7 +623,62 @@ namespace Barotrauma
 
                 new GUIImage(new RectTransform(new Vector2(0.2f, 0.8f), modeFrame.RectTransform, Anchor.CenterLeft) { RelativeOffset = new Vector2(0.02f, 0.0f) },
                     style: "GameModeIcon." + mode.Identifier, scaleToFit: true);
+
+                if (GetSuitableMissionClasses(mode) is IEnumerable<Type> suitableMissionClasses)
+                {
+                    var dlcMissionTypes = MissionPrefab.GetAllMultiplayerSelectableMissionTypes()
+                        .Where(missionType => IsDlcMissionType(missionType) && IsMissionTypeSuitable(missionType, suitableMissionClasses))
+                        .ToList();
+                    if (dlcMissionTypes.Any())
+                    {
+                        CreateDlcMissionHintIcon(modeFrame, Anchor.TopRight,
+                            TextManager.Get("lobbyhint.dlcmissiontypes.gamemode"), GetDlcMissionTypePackage(dlcMissionTypes.First()).GetAccentColor());
+                    }
+                }
             }
+        }
+
+        /// <summary>
+        /// Is the mission type added by a DLC (= all the missions of this type come from DLC content packages)?
+        /// </summary>
+        private static bool IsDlcMissionType(Identifier missionType)
+        {
+            var matchingPrefabs = MissionPrefab.Prefabs.Where(p => p.Type == missionType);
+            return matchingPrefabs.Any() && matchingPrefabs.All(p => ContentPackageManager.DlcPackages.Contains(p.ContentPackage));
+        }
+
+        private static ContentPackage GetDlcMissionTypePackage(Identifier missionType)
+            => MissionPrefab.Prefabs.First(p => p.Type == missionType).ContentPackage;
+
+        private void CreateDlcMissionHintIcon(GUIComponent parent, Anchor anchor, LocalizedString toolTip, Color color)
+        {
+            int iconSize = GUI.IntScale(24);
+            int margin = GUI.IntScale(5);
+            // Only offset vertically from the top edge, centered icons should stay centered
+            Point offset = new Point(margin, anchor == Anchor.TopRight ? margin : 0);
+            var icon = new GUIImage(new RectTransform(new Point(iconSize), parent.RectTransform, anchor) { AbsoluteOffset = offset, IsFixedSize = true },
+                style: "TalentPointNotification",
+                scaleToFit: true)
+            {
+                ToolTip = toolTip,
+                Visible = !HintManager.IsHintIgnored(DLCMissionsSeenHintTag),
+                Color = color,
+                HoverColor = Color.Lerp(color, Color.White, 0.5f),
+                SelectedColor = color
+            };
+            dlcMissionHintIcons.Add(icon);
+        }
+
+        /// <summary>
+        /// Called when a DLC mission type is added to the GUI update list, i.e. when it's visible in the mission type list.
+        /// </summary>
+        private void OnDlcMissionTypeShown(GUIComponent missionTypeFrame)
+        {
+            if (HintManager.IsHintIgnored(DLCMissionsSeenHintTag)) { return; }
+            // The list box adds partially visible children to the update list too, require the whole element to be in view
+            if (!missionTypeList.Content.Rect.Contains(missionTypeFrame.Rect)) { return; }
+            // Note: the icons are intentionally kept visible until the lobby is entered the next time (see Select())
+            HintManager.IgnoreCustomHint(DLCMissionsSeenHintTag, ignore: true);
         }
 
         private void CreateSubmarineListPanel(GUIComponent parent)
@@ -809,6 +875,15 @@ namespace Barotrauma
                         matchingPrefabs.First().ContentPackage.GetAccentColor();
                 }
                 frame.RectTransform.MinSize = missionTypeTickBoxes[index].RectTransform.MinSize;
+
+                if (IsDlcMissionType(missionType))
+                {
+                    ContentPackage dlcPackage = GetDlcMissionTypePackage(missionType);
+                    CreateDlcMissionHintIcon(frame, Anchor.CenterRight,
+                        TextManager.GetWithVariable("lobbyhint.dlcmissiontype", "[contentpackage]", dlcPackage.Name),
+                        dlcPackage.GetAccentColor());
+                    frame.OnAddedToGUIUpdateList += OnDlcMissionTypeShown;
+                }
                 index++;
             }
 
@@ -2325,6 +2400,9 @@ namespace Barotrauma
         public override void Select()
         {
             if (GameMain.NetworkMember == null) { return; }
+
+            bool dlcMissionsSeen = HintManager.IsHintIgnored(DLCMissionsSeenHintTag);
+            dlcMissionHintIcons.ForEach(icon => icon.Visible = !dlcMissionsSeen);
 
             visibilityMenuOrder.Clear();
             
@@ -4770,26 +4848,26 @@ namespace Barotrauma
             RefreshEnabledElements();
         }
 
+        /// <summary>
+        /// Returns the mission classes usable in the game mode, or null if the mode has no selectable mission types.
+        /// </summary>
+        private static IEnumerable<Type> GetSuitableMissionClasses(GameModePreset mode)
+        {
+            if (mode == GameModePreset.Mission) { return MissionPrefab.CoOpMissionClasses.Values; }
+            if (mode == GameModePreset.PvP) { return MissionPrefab.PvPMissionClasses.Values; }
+            return null;
+        }
+
+        private static bool IsMissionTypeSuitable(Identifier missionType, IEnumerable<Type> suitableMissionClasses)
+            => MissionPrefab.Prefabs.Any(p => p.Type == missionType && suitableMissionClasses.Contains(p.MissionClass));
+
         private void RefreshMissionTypes()
         {
-            IEnumerable<Type> suitableMissionClasses;
-            if (SelectedMode == GameModePreset.Mission)
-            {
-                suitableMissionClasses = MissionPrefab.CoOpMissionClasses.Values;
-            }
-            else if (SelectedMode == GameModePreset.PvP)
-            {
-                suitableMissionClasses = MissionPrefab.PvPMissionClasses.Values;
-            }
-            else
-            {
-                return;
-            }
+            if (GetSuitableMissionClasses(SelectedMode) is not IEnumerable<Type> suitableMissionClasses) { return; }
             for (int i = 0; i < missionTypeTickBoxes.Length; i++)
             {
                 Identifier missionType = (Identifier)missionTypeTickBoxes[i].UserData;
-                missionTypeTickBoxes[i].Parent.Visible =
-                    MissionPrefab.Prefabs.Any(p => p.Type == missionType && suitableMissionClasses.Contains(p.MissionClass));
+                missionTypeTickBoxes[i].Parent.Visible = IsMissionTypeSuitable(missionType, suitableMissionClasses);
             }
         }
         

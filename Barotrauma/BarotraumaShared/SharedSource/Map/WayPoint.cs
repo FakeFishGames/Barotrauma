@@ -1056,11 +1056,9 @@ namespace Barotrauma
                     potentialSpawnPoints = potentialSpawnPoints.FindAll(wp => wp.Tags.Contains(teamSpawnTag));
                 }
             }
-            //prefer airlock spawnpoints if spawning in a different team's outpost
-            else if (Level.Loaded.StartOutpost.TeamID != teamID)
+            else
             {
-                potentialSpawnPoints = potentialSpawnPoints.FindAll(wp =>
-                    (wp.CurrentHull?.OutpostModuleTags != null && wp.CurrentHull.OutpostModuleTags.Contains(Barotrauma.Tags.Airlock)) || wp.Tags.Contains(Barotrauma.Tags.Airlock));
+                potentialSpawnPoints = GetOutpostCrewSpawnPoints(potentialSpawnPoints, Level.Loaded.StartOutpost).ToList();
             }
             if (potentialSpawnPoints.None()) { return potentialSpawnPoints.ToArray(); }
 
@@ -1086,6 +1084,39 @@ namespace Barotrauma
                 }
             }
             return spawnPoints.ToArray();
+        }
+
+        /// <summary>
+        /// Hulls with more water than this are considered flooded, and the crew isn't spawned in them in outposts.
+        /// </summary>
+        private const float MaxOutpostCrewSpawnHullWaterPercentage = 50.0f;
+
+        /// <summary>
+        /// Returns the waypoints the crew should spawn at in the outpost, ignoring ones in flooded hulls. In order of preference:
+        /// 1. Waypoints in the airlock of the outpost (in a module tagged as an airlock, or tagged as an airlock themselves).
+        /// 2. Waypoints in the initial module of the outpost, which is normally the airlock/docking module
+        /// but isn't necessarily tagged as one (e.g. in player-built outposts).
+        /// 3. Waypoints with no specific tags anywhere in the outpost.
+        /// If there are none (e.g. the whole outpost is flooded), returns nothing, and the crew should spawn in the sub instead.
+        /// </summary>
+        public static IEnumerable<WayPoint> GetOutpostCrewSpawnPoints(IEnumerable<WayPoint> outpostWayPoints, Submarine outpost)
+        {
+            //don't spawn the crew in flooded hulls (or outside hulls)
+            outpostWayPoints = outpostWayPoints.Where(wp => wp.CurrentHull != null && wp.CurrentHull.WaterPercentage <= MaxOutpostCrewSpawnHullWaterPercentage).ToList();
+
+            var airlockWayPoints = outpostWayPoints.Where(wp =>
+                (wp.CurrentHull?.OutpostModuleTags != null && wp.CurrentHull.OutpostModuleTags.Contains(Barotrauma.Tags.Airlock)) || wp.Tags.Contains(Barotrauma.Tags.Airlock));
+            if (airlockWayPoints.Any()) { return airlockWayPoints; }
+
+            if (outpost.OutpostModules.FirstOrDefault() is PlacedModule initialModule)
+            {
+                var initialModuleWayPoints = outpostWayPoints.Where(wp => initialModule.Entities.Contains(wp));
+                if (initialModuleWayPoints.Any()) { return initialModuleWayPoints; }
+            }
+
+            //no airlock waypoints -> return waypoints with no specific tags
+            //(tagged ones might be some special spawnpoints in e.g. jail cells)
+            return outpostWayPoints.Where(wp => wp.Tags.None());
         }
 
         public override void SetDisabled(bool disabled)

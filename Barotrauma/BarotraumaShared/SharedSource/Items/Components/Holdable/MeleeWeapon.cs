@@ -89,6 +89,13 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public readonly ImmutableHashSet<Identifier> PreferredContainedItems;
 
+        [Serialize(false, IsPropertySaveable.No, description: "If true, AI considers the weapon usable even when it has none of the PreferredContainedItems loaded (the base attack works without them). The AI still loads them from its own inventory, but doesn't go seeking them.")]
+        public bool UsableWhenEmpty
+        {
+            get;
+            set;
+        }
+
         public MeleeWeapon(Item item, ContentXElement element)
             : base(item, element)
         {

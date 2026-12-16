@@ -498,8 +498,13 @@ namespace Barotrauma
         public static ICollection<Item> GetLinkedItemsToSwap(Item item)
         {
             HashSet<Item> linkedItems = new HashSet<Item>() { item };
+            //items need to be swapped together only if they share a linked item that gets swapped along with them (e.g. turrets sharing a loader),
+            //otherwise e.g. fabricators and deconstructors linked to the same cabinet would get grouped together
+            var connectedItemTagsToSwap = item.Prefab.SwappableItem?.ConnectedItemsToSwap.Select(static c => c.requiredTag);
+            if (connectedItemTagsToSwap == null || connectedItemTagsToSwap.None()) { return linkedItems; }
             foreach (MapEntity linkedEntity in item.linkedTo)
             {
+                if (linkedEntity is not Item sharedItem || !connectedItemTagsToSwap.Any(sharedItem.HasTag)) { continue; }
                 foreach (MapEntity secondLinkedEntity in linkedEntity.linkedTo)
                 {
                     if (secondLinkedEntity is not Item linkedItem || linkedItem == item) { continue; }

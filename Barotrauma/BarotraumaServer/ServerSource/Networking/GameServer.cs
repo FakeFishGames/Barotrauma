@@ -1714,7 +1714,7 @@ namespace Barotrauma.Networking
         private static void SpawnAndTakeOverBot(CampaignMode campaign, CharacterInfo botInfo, Client client)
         {
             WayPoint mainSubSpawnpoint = WayPoint.SelectCrewSpawnPoints(botInfo.ToEnumerable().ToList(), Submarine.MainSub).FirstOrDefault();
-            WayPoint outpostWaypoint = campaign.CrewManager.GetOutpostSpawnpoints(botInfo.TeamID)?.FirstOrDefault();
+            WayPoint outpostWaypoint = campaign.CrewManager.GetOutpostSpawnpoints()?.FirstOrDefault();
             WayPoint spawnWaypoint;
 
             //give the bot the same salary the player had
@@ -3147,11 +3147,19 @@ namespace Barotrauma.Networking
                     //give the job items based on that spawnpoint
                     WayPoint jobItemSpawnPoint = mainSubWaypoints != null ? mainSubWaypoints[i] : spawnWaypoints[i];
 
-                    Character spawnedCharacter = Character.Create(teamClients[i].CharacterInfo, spawnWaypoints[i].WorldPosition, teamClients[i].CharacterInfo.Name, isRemotePlayer: true, hasAi: false);
+                    var characterData = campaign?.GetClientCharacterData(teamClients[i]);
+
+                    Character spawnedCharacter = Character.Create(
+                        teamClients[i].CharacterInfo, 
+                        spawnWaypoints[i].WorldPosition, 
+                        teamClients[i].CharacterInfo.Name, 
+                        isRemotePlayer: true, 
+                        hasAi: false, 
+                        isLoadedFromSave: characterData != null && (characterData.HasItemData || characterData.CharacterInfo.StartItemsGiven));
+                    
                     //spawnedCharacter.AnimController.Frozen = true;
                     spawnedCharacter.TeamID = teamID;
                     teamClients[i].Character = spawnedCharacter;
-                    var characterData = campaign?.GetClientCharacterData(teamClients[i]);
                     if (characterData == null)
                     {
                         spawnedCharacter.GiveJobItems(GameMain.GameSession.GameMode is PvPMode, jobItemSpawnPoint);

@@ -871,7 +871,8 @@ namespace Barotrauma.Items.Components
         public virtual bool HasAccess(Character character)
         {
             if (character.IsBot && item.IgnoreByAI(character)) { return false; }
-            if (!item.IsInteractable(character)) { return false; }
+            // The items of swappable prostheses can be hidden (DrawActiveItem="false"), which shouldn't prevent using them
+            if (!item.IsInteractable(character, allowHiddenItems: item.ProstheticSwappableIndex >= 0)) { return false; }
             //Contained items or the item's container aren't relevant to checking whether a character can access the item.
             //If there are no other types of requirements, we can assume the character has access to the item.
             if (RequiredItems.None(static r => r.Key is not (RelatedItem.RelationType.Contained or RelatedItem.RelationType.Container)))

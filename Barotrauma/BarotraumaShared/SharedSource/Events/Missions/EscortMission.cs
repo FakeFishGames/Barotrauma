@@ -198,6 +198,11 @@ namespace Barotrauma
                 {
                     // for each element defined, we need to initialize that type of character equal to the scaling escorted character count
                     characters[k + i].IsEscorted = true;
+                    //don't let escortees turn hostile because of e.g. the player fighting an outpost the sub is docked to
+                    if (characters[k + i].AIController is HumanAIController humanAi)
+                    {
+                        humanAi.CanMarkPlayerTeamAsHostile = false;
+                    }
                     if (escortIdentifier != string.Empty)
                     {
                         if (escortIdentifier == "vip")

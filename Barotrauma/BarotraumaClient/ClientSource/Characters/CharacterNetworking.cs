@@ -656,6 +656,7 @@ namespace Barotrauma
 
             bool enabled = inc.ReadBoolean();
             bool disabledByEvent = inc.ReadBoolean();
+            bool isLoadedFromSave = inc.ReadBoolean();
 
             DebugConsole.Log("Received spawn data for " + speciesName);
 
@@ -664,7 +665,7 @@ namespace Barotrauma
             {
                 try
                 {
-                    character = Create(speciesName, position, seed, characterInfo: null, id: id, isRemotePlayer: false);
+                    character = Create(speciesName, position, seed, characterInfo: null, id: id, isRemotePlayer: false, isLoadedFromSave: isLoadedFromSave);
                 }
                 catch (Exception e)
                 {
@@ -691,7 +692,7 @@ namespace Barotrauma
                 CharacterInfo info = CharacterInfo.ClientRead(infoSpeciesName, inc);
                 try
                 {
-                    character = Create(speciesName, position, seed, characterInfo: info, id: id, isRemotePlayer: ownerId > 0 && GameMain.Client.SessionId != ownerId, hasAi: hasAi);
+                    character = Create(speciesName, position, seed, characterInfo: info, id: id, isRemotePlayer: ownerId > 0 && GameMain.Client.SessionId != ownerId, hasAi: hasAi, isLoadedFromSave: isLoadedFromSave);
                 }
                 catch (Exception e)
                 {

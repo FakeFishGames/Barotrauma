@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using System;
+using System.Linq;
 
 namespace Barotrauma
 {
@@ -30,8 +31,8 @@ namespace Barotrauma
         [Serialize("", IsPropertySaveable.Yes, description: "If set, the faction of the current location needs to match this value.")]
         public Identifier RequiredFaction { get; set; }
 
-        [Serialize("", IsPropertySaveable.Yes, description: "If set, the type of the location needs to match this value.")]
-        public Identifier RequiredLocationType { get; set; }
+        [Serialize("", IsPropertySaveable.Yes, description: "If set, the type of the location needs to match this value, or one of these values if several are given.")]
+        public Identifier[] RequiredLocationType { get; set; } = [];
 
         [Serialize(-1.0f, IsPropertySaveable.Yes, description: "If set, the population of the current location needs to be above this value for the check to succeed.")]
         public float MinPopulationPercentage { get; set; }
@@ -57,7 +58,7 @@ namespace Barotrauma
             {
                 return false;
             }
-            if (RequiredLocationType != Identifier.Empty && location.Type.Identifier != RequiredLocationType)
+            if (RequiredLocationType.Length > 0 && !RequiredLocationType.Contains(location.Type.Identifier))
             {
                 return false;
             }
@@ -76,7 +77,7 @@ namespace Barotrauma
         {
             return $"{ToolBox.GetDebugSymbol(succeeded.HasValue)} {nameof(CheckLocationAction)} -> (" +
                    $"{(RequiredFaction.IsEmpty ? string.Empty : $"Required Faction: {RequiredFaction.ColorizeObject()}, ")}" +
-                   $"{(RequiredLocationType.IsEmpty ? string.Empty : $"Required location type: {RequiredLocationType.ColorizeObject()}, ")}" +
+                   $"{(RequiredLocationType.Length == 0 ? string.Empty : $"Required location type: {string.Join(", ", RequiredLocationType).ColorizeObject()}, ")}" +
                    $"{(MinPopulationPercentage < 0 ? string.Empty : $"min population: {(MinPopulationPercentage * 100).ColorizeObject()}, ")}" +
                    $"{(MaxPopulationPercentage >= 1 ? string.Empty : $"max population: {(MaxPopulationPercentage * 100).ColorizeObject()}")}" +
                    ")";

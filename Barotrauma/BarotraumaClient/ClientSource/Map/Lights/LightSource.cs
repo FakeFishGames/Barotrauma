@@ -13,6 +13,11 @@ namespace Barotrauma.Lights
     {
         public string Name => "Light Source";
 
+        /// <summary>
+        /// Used when a lighttexture element doesn't define a texture.
+        /// </summary>
+        public const string DefaultLightTexturePath = "Content/Lights/pointlight_bright.png";
+
         public bool Persistent;
 
 
@@ -175,7 +180,10 @@ namespace Barotrauma.Lights
                         }
                         break;
                     case "lighttexture":
-                        OverrideLightTexture = new Sprite(subElement);
+                        // The character editor strips the texture attribute when it equals the default of RagdollParams.LightSourceParams.LightTexture.Texture,
+                        // so fall back to the same default here instead of failing to load the sprite.
+                        string lightTextureFile = string.IsNullOrWhiteSpace(subElement.GetAttributeStringUnrestricted("texture", "")) ? DefaultLightTexturePath : "";
+                        OverrideLightTexture = new Sprite(subElement, file: lightTextureFile);
                         //refresh TextureRange
                         Range = range;
                         break;
@@ -371,7 +379,7 @@ namespace Barotrauma.Lights
             {
                 if (lightTexture == null)
                 {
-                    lightTexture = TextureLoader.FromFile("Content/Lights/pointlight_bright.png");
+                    lightTexture = TextureLoader.FromFile(LightSourceParams.DefaultLightTexturePath);
                 }
 
                 return lightTexture;

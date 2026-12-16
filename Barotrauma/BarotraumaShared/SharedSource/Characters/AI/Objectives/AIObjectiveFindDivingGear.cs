@@ -63,7 +63,7 @@ namespace Barotrauma
                 { 
                     TryAddSubObjective(ref getDivingGear, () =>
                     {
-                        if (targetItem == null && character.IsOnPlayerTeam)
+                        if (targetItem == null && character.IsOnPlayerTeamOrPlayerOutpostDweller)
                         {
                             character.Speak(TextManager.Get("DialogGetDivingGear").Value, null, 0.0f, "getdivinggear".ToIdentifier(), 30.0f);
                         }
@@ -139,7 +139,7 @@ namespace Barotrauma
                 {
                     TryAddSubObjective(ref getOxygen, () =>
                     {
-                        if (character.IsOnPlayerTeam)
+                        if (character.IsOnPlayerTeamOrPlayerOutpostDweller)
                         {
                             if (HumanAIController.HasItem(character, Tags.OxygenSource, out _, conditionPercentage: min))
                             {
@@ -158,6 +158,7 @@ namespace Barotrauma
                         var objective = new AIObjectiveContainItem(character, Tags.OxygenSource, container, objectiveManager, spawnItemIfNotFound: allowSpawningOxygenTanks)
                         {
                             AllowToFindDivingGear = false,
+                            IsFindDivingGearSubObjective = true,
                             AllowDangerousPressure = true,
                             ConditionLevel = MinOxygen,
                             RemoveExistingWhenNecessary = true,
@@ -182,6 +183,7 @@ namespace Barotrauma
                             return new AIObjectiveContainItem(character, Tags.OxygenSource, targetItem.GetComponent<ItemContainer>(), objectiveManager, spawnItemIfNotFound: allowSpawningOxygenTanks)
                             {
                                 AllowToFindDivingGear = false,
+                                IsFindDivingGearSubObjective = true,
                                 AllowDangerousPressure = true,
                                 RemoveExisting = true
                             };

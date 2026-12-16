@@ -1915,6 +1915,8 @@ namespace Barotrauma
                     bool indestructible =
                         GameMain.NetworkMember != null &&
                         !GameMain.NetworkMember.ServerSettings.DestructibleOutposts &&
+                        // Player-owned outposts must stay destructible
+                        !Level.IsLoadedTeam1Outpost &&
                         (GameMain.GameSession?.GameMode?.Missions == null || GameMain.GameSession.GameMode.Missions.None(m => m.Prefab.ForceDestructibleOutposts)) &&
                         info.OutpostGenerationParams is not { AlwaysDestructible: true };
 
@@ -1977,9 +1979,17 @@ namespace Barotrauma
                         }
                         else if (me is Structure structure)
                         {
-                            if (structure.Prefab.IndestructibleInOutposts && indestructible)
+                            if (structure.Prefab.IndestructibleInOutposts)
                             {
-                                structure.Indestructible = true;
+                                if (indestructible)
+                                {
+                                    structure.Indestructible = true;
+                                }
+                                else if (Level.IsLoadedTeam1Outpost)
+                                {
+                                    // Fix older saves that may have been affected by the indestructible outpost bug before the fix in 73abedc03e
+                                    structure.Indestructible = structure.Prefab.ConfigElement.GetAttributeBool(nameof(Structure.Indestructible), false);
+                                }
                             }
 
                             if (info.OutpostGenerationParams is { EnableAITargetForAllStructures: true })

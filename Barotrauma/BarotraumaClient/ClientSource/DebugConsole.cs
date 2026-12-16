@@ -2581,7 +2581,14 @@ namespace Barotrauma
                     ThrowError("Item \"{itemNameOrId}\" not found!");
                     return;
                 }
-                string xmlStr = itemPrefab.ConfigElement.Element.ToString();
+                //copy the element so we can include the components added by item extensions and plugins without modifying the original
+                XElement element = new XElement(itemPrefab.ConfigElement.Element);
+                foreach (ContentXElement pluginComponentElement in itemPrefab.GetPluginComponentElements())
+                {
+                    element.Add(new XComment(" Added by item extension or plugin "));
+                    element.Add(new XElement(pluginComponentElement.Element));
+                }
+                string xmlStr = element.ToString();
                 NewMessage(xmlStr);
                 Clipboard.SetText(xmlStr);
             }, getValidArgs: () =>

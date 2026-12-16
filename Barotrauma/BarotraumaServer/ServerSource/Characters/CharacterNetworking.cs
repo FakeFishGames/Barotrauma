@@ -761,6 +761,7 @@ namespace Barotrauma
 
             msg.WriteBoolean(Enabled);
             msg.WriteBoolean(DisabledByEvent);
+            msg.WriteBoolean(IsLoadedFromSave);
 
             //character with no characterinfo (e.g. some monster)
             if (Info == null)

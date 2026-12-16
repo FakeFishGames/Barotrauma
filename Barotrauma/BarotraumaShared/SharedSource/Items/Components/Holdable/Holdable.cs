@@ -797,6 +797,12 @@ namespace Barotrauma.Items.Components
 
         private static List<Item> tempOverlappingItems = new List<Item>();
 
+        /// <summary>
+        /// How many pixels an item being attached can overlap with items it's not allowed to be attached over.
+        /// Covers edges that touch exactly, and the rounding differences between item rects and positions.
+        /// </summary>
+        private const float AttachOverlapTolerance = 4.0f;
+
         private bool CanBeAttached(Character user, out IEnumerable<Item> overlappingItems, bool showMessage = false)
         {
             tempOverlappingItems.Clear();
@@ -825,6 +831,9 @@ namespace Barotrauma.Items.Components
                     size = toAttach.Size * toAttach.Scale;
                 }
                 size /= 2f;
+                //shrink the checked area a bit, so items placed flush against each other don't count as overlapping
+                //(e.g. a locker snapped to the grid right on top of a shelf, where the edges are exactly at the same position)
+                size = Vector2.Max(size - new Vector2(AttachOverlapTolerance), Vector2.Zero);
 
                 foreach (Item otherItem in Item.ItemList)
                 {

@@ -260,15 +260,16 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         {
             if (!outpostData.IsPlayerOwned)
             {
-                //no characters were spawned by dweller manager (= NPCs were generated normally in an NPC-owned outpost)
+                //the dweller manager persists for the whole campaign session, so the list may still contain the characters from a previous visit
+                //(or the dwellers from when the outpost was player-owned), forget those
+                outpostData.DwellerManager.ResetSpawnedCharacters();
+
+                //no characters are spawned by dweller manager in an NPC-owned outpost (= NPCs were generated normally)
                 //we need to find and initialize them at this point
-                if (outpostData.DwellerManager.spawnedCharacters.None())
+                if (Level.Loaded.StartOutpost?.Info is { } outpostInfo)
                 {
-                    if (Level.Loaded.StartOutpost?.Info is { }  outpostInfo)
-                    {
-                        outpostData.DwellerManager.spawnedCharacters.AddRange(outpostInfo.OutpostNPCs.SelectMany(kvp => kvp.Value).Distinct());
-                        outpostData.DwellerManager.InitSpawnedNPCs();
-                    }
+                    outpostData.DwellerManager.spawnedCharacters.AddRange(outpostInfo.OutpostNPCs.SelectMany(kvp => kvp.Value).Distinct());
+                    outpostData.DwellerManager.InitSpawnedNPCs();
                 }
 
                 //abandoned outpost missions: offer to claim the outpost as soon as the objectives are completed,
@@ -335,6 +336,19 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         if (PersistentOutpostData.GetPersistentOutpostData(location) is not { IsPlayerOwned: false, AllowChangingOwnership: true } outpostData) { return; }
         if (!AllowClaimingWhenPopulationLow(location, outpostData)) { return; }
         TryTriggerOutpostClaimableEvent(eventManager);
+    }
+
+    /// <summary>
+    /// Forgets all the spawned characters and unsubscribes from their death events.
+    /// </summary>
+    private void ResetSpawnedCharacters()
+    {
+        foreach (Character character in charactersSubscribedToOnKilled)
+        {
+            character.OnDeath -= OnNPCKilled;
+        }
+        charactersSubscribedToOnKilled.Clear();
+        spawnedCharacters.Clear();
     }
 
     private void InitSpawnedNPCs()
@@ -462,13 +476,8 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         
         NPCSpawnStatus = NPCSpawnStatusType.UseCurrentOutpostNPCs;
 
-        foreach (Character character in charactersSubscribedToOnKilled)
-        {
-            character.OnDeath -= OnNPCKilled;
-        }
-        charactersSubscribedToOnKilled.Clear();
         // Clear existing lists before converting, to avoid duplicates
-        spawnedCharacters.Clear();
+        ResetSpawnedCharacters();
         dwellerInfos.Clear();
         
         int convertedCount = 0;
@@ -785,7 +794,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                     DebugConsole.ThrowError("Failed to find any spawn positions for an outpost dweller (no spawnpoints or hulls in the outpost?)");
                     break;
                 }
-                var npc = Character.Create(characterInfo.SpeciesName, spawnPos.WorldPosition, seed: characterInfo.GetIdentifier().ToString(), characterInfo, hasAi: true, createNetworkEvent: false);
+                var npc = Character.Create(characterInfo.SpeciesName, spawnPos.WorldPosition, seed: characterInfo.GetIdentifier().ToString(), characterInfo, hasAi: true, createNetworkEvent: false, isLoadedFromSave: characterInfo.HasSavedState);
                 CrewManager.InitializeCharacter(npc, mainSubWaypoint: spawnPoint, spawnWaypoint: spawnPoint, Rand.RandSync.ServerAndClient, createNetworkEvent: false);
                 npc.AnimController.FindHull(spawnPos.WorldPosition, setSubmarine: true);
                 InitializeDwellerCharacter(npc);

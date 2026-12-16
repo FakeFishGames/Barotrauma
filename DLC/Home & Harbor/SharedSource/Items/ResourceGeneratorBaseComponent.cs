@@ -216,7 +216,7 @@ namespace HomeAndHarbor
             // Single player equivalent of the refresh in ClientEventRead, the research tiers depend on which generators are active
             if (activityChanged)
             {
-                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.RecreateFramesAndTierLabels());
+                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.MarkForRecreate());
             }
 #endif
         }
@@ -247,7 +247,7 @@ namespace HomeAndHarbor
             OutpostManagementUI.Instance?.OutpostResourcesUI?.UpdateConversions(this);
             if (wasPreviouslyActive != ResourceGenerator.IsActive)
             {
-                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.RecreateFramesAndTierLabels());
+                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.MarkForRecreate());
             }
         }
 

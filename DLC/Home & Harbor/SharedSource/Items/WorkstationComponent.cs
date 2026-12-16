@@ -615,12 +615,12 @@ namespace HomeAndHarbor
                 {
                     orderReassignmentTimer = OrderReassignmentInterval;
 
-                    if (FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarry()) &&
-                        FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquip))
+                    if (FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarry(), isOptional: false) &&
+                        FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquip, isOptional: false))
                     {
                         //search for optional items too if the mandatory ones can be found
-                        FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarryOptional());
-                        FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquipOptional);
+                        FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarryOptional(), isOptional: true);
+                        FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquipOptional, isOptional: true);
                         //assign orders regardless if the optional items are found or not
                         TryAddOrderObjectives(character, humanAi, operateWorkstationObjective);
                     }
@@ -644,11 +644,11 @@ namespace HomeAndHarbor
             DropItemsToDrop(character);
 
             // Ensure the character has the items required to equip and carry
-            bool hasItemsToCarry = FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarry());
-            bool hasItemsToEquip = FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquip);
+            bool hasItemsToCarry = FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarry(), isOptional: false);
+            bool hasItemsToEquip = FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquip, isOptional: false);
             // Try finding optional items too, but don't prevent the orders from being created even if the items can't be found
-            FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarryOptional());
-            FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquipOptional);
+            FindItemsToCarry(character, operateWorkstationObjective, GetParsedItemsToCarryOptional(), isOptional: true);
+            FindItemsToEquip(character, operateWorkstationObjective, ItemsToEquipOptional, isOptional: true);
 
             if (hasItemsToCarry && hasItemsToEquip)
             {
@@ -773,7 +773,7 @@ namespace HomeAndHarbor
         /// Makes the NPC attempt to find and equip the items defined in ItemsToEquip.
         /// Returns true if all required items are already in inventory.
         /// </summary>
-        private bool FindItemsToEquip(Character character, AIObjectiveOperateItem objective, IEnumerable<Identifier> identifiersOrTags)
+        private bool FindItemsToEquip(Character character, AIObjectiveOperateItem objective, IEnumerable<Identifier> identifiersOrTags, bool isOptional)
         {
             bool hasAllItems = true;
             foreach (var identifierOrTag in identifiersOrTags)
@@ -784,6 +784,13 @@ namespace HomeAndHarbor
 
                 // Check if item is actually equipped (in hands) or worn
                 bool isEquipped = character.HasEquippedItem(identifierOrTag);
+                if (existingItem != null && !isEquipped && character.AIController is HumanAIController humanAi)
+                {
+                    //if the character already has the item but hasn't equipped it, equip it directly instead of creating the AIObjectiveGetItem subobjective,
+                    //so the character can resume with their "main objective" (e.g. going fishing) immediately
+                    isEquipped = humanAi.TakeItem(existingItem, character.Inventory, equip: true, wear: true, allowSwapping: true);
+                }
+                
                 if (existingItem == null || !isEquipped)
                 {
                     // Check if a GetItem sub-objective for this identifier already exists
@@ -792,16 +799,21 @@ namespace HomeAndHarbor
 
                     if (!alreadyHasGetItem)
                     {
-                        objective.AddSubObjective(new AIObjectiveGetItem(character, identifierOrTag, objective.objectiveManager, equip: true)
+                        var getItemObjective = new AIObjectiveGetItem(character, identifierOrTag, objective.objectiveManager, equip: true)
                         {
                             Wear = true,
                             //the workstation's gear replaces what the character was wearing, don't switch back to the old gear later
                             StoreUnequipped = false,
-                            SpeakIfFails = !CantFindItemsToEquipIdentifier.IsEmpty,
-                            CannotFindDialogueIdentifierOverride = CantFindItemsToEquipIdentifier,
                             MinSpeakInterval = 60.0f
-                        },
-                        allowMultipleInstances: true);
+                        };
+                        //don't complain about lacking optional items
+                        if (!isOptional)
+                        {
+                            getItemObjective.SpeakIfFails = !CantFindItemsToEquipIdentifier.IsEmpty;
+                            getItemObjective.CannotFindDialogueIdentifierOverride = CantFindItemsToEquipIdentifier;
+                        }
+
+                        objective.AddSubObjective(getItemObjective, allowMultipleInstances: true);
                     }
                     hasAllItems = false;
                 }
@@ -858,7 +870,7 @@ namespace HomeAndHarbor
         /// Supports condition requirements (eg. "oxygensource gt 50").
         /// Returns true if all the required items are already in inventory with acceptable condition.
         /// </summary>
-        private bool FindItemsToCarry(Character character, AIObjectiveOperateItem objective, List<ItemRequirement> requirements)
+        private bool FindItemsToCarry(Character character, AIObjectiveOperateItem objective, List<ItemRequirement> requirements, bool isOptional)
         {
             if (requirements.Count == 0) { return true; }
 
@@ -884,10 +896,14 @@ namespace HomeAndHarbor
                         var getItemObjective = new AIObjectiveGetItem(
                             character, requirement.IdentifierOrTag, objective.objectiveManager, equip: false)
                         {
-                            SpeakIfFails = !CantFindItemsToCarryIdentifier.IsEmpty,
-                            CannotFindDialogueIdentifierOverride = CantFindItemsToCarryIdentifier,
                             MinSpeakInterval = 60.0f
                         };
+                        //don't complain about lacking optional items
+                        if (!isOptional)
+                        {
+                            getItemObjective.SpeakIfFails = !CantFindItemsToCarryIdentifier.IsEmpty;
+                            getItemObjective.CannotFindDialogueIdentifierOverride = CantFindItemsToCarryIdentifier;
+                        }
 
                         // Add condition requirement if there is one
                         if (requirement.ConditionThreshold.HasValue)
@@ -896,7 +912,7 @@ namespace HomeAndHarbor
                             getItemObjective.ItemFilter = item => req.MeetsCondition(item.ConditionPercentage);
                         }
 
-                        objective.AddSubObjective(getItemObjective);
+                        objective.AddSubObjective(getItemObjective, allowMultipleInstances: true);
                     }
 
                     return false;

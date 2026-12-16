@@ -403,7 +403,7 @@ namespace Barotrauma
             
             if (Level.Loaded != null && Level.Loaded.ShouldSpawnCrewInsideOutpost(CharacterTeamType.Team1, isInitialSpawn: true))
             {
-                spawnWaypoints = GetOutpostSpawnpoints(CharacterTeamType.Team1).ToList();
+                spawnWaypoints = GetOutpostSpawnpoints().ToList();
                 while (spawnWaypoints.Count > characterInfos.Count)
                 {
                     spawnWaypoints.RemoveAt(Rand.Int(spawnWaypoints.Count));
@@ -424,7 +424,7 @@ namespace Barotrauma
             {
                 var info = characterInfos[i];
                 info.TeamID = CharacterTeamType.Team1;
-                Character character = Character.Create(info, spawnWaypoints[i].WorldPosition, info.Name);
+                Character character = Character.Create(info, spawnWaypoints[i].WorldPosition, info.Name, isLoadedFromSave: info.HasSavedState);
                 InitializeCharacter(character, mainSubWaypoints[i], spawnWaypoints[i], createNetworkEvent: true);
 
                 AddCharacter(character);
@@ -444,7 +444,7 @@ namespace Barotrauma
         /// <summary>
         /// Returns the potential crew spawnpositions for the crew in the loaded outpost
         /// </summary>
-        public IEnumerable<WayPoint> GetOutpostSpawnpoints(CharacterTeamType team)
+        public IEnumerable<WayPoint> GetOutpostSpawnpoints()
         {
             if (Level.Loaded.StartOutpost == null) { return Enumerable.Empty<WayPoint>(); }
 
@@ -452,20 +452,7 @@ namespace Barotrauma
                     wp.SpawnType == SpawnType.Human &&
                     wp.Submarine == Level.Loaded.StartOutpost &&
                     wp.CurrentHull != null);
-            var airlockWaypoints = outpostWaypoints.Where(wp =>
-                    wp.CurrentHull.OutpostModuleTags.Contains(Tags.Airlock) || wp.Tags.Contains(Tags.Airlock));
-
-            //If we are spawning in another team's outpost, prefer airlock waypoints if they're available
-            if (team != Level.Loaded.StartOutpost.TeamID && airlockWaypoints.Any())
-            {
-                return airlockWaypoints;
-            }
-            else
-            {
-                //no airlock waypoints -> return waypoints with no specific tags
-                //(tagged ones might be some special spawnpoints in e.g. jail cells)
-                return outpostWaypoints.Where(wp => wp.Tags.None());
-            }
+            return WayPoint.GetOutpostCrewSpawnPoints(outpostWaypoints, Level.Loaded.StartOutpost);
         }
 
         public static void InitializeCharacter(Character character, WayPoint mainSubWaypoint, WayPoint spawnWaypoint, Rand.RandSync randSync = Rand.RandSync.Unsynced, bool createNetworkEvent = false)

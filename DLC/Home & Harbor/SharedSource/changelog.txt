@@ -1,4 +1,51 @@
 ﻿-------------------------------------------------------------------------------------------------------------------------------------------------
+v1.29.5.0 (Home & Harbor Hotfix 2)
+-------------------------------------------------------------------------------------------------------------------------------------------------
+
+Changes:
+- The crew spawns inside the submarine instead of the outpost when the outpost is under attack (by monsters or a submarine).
+- Construction materials and computer systems are available from difficulty 15 instead of 35, so players opposing the Coalition can get them at a reasonable point.
+- Player outpost dwellers speak like your crew members, e.g. when reporting issues, extinguishing fires, repairing, healing or looking for a diving suit, to make it clearer what they are doing or why they are failing to do their tasks.
+- Added subtle screen effects to the nugget virus at high levels.
+- Made the Descendant railgun shell rack's inventory vertical.
+- Made monster attack missions more forgiving. If you leave without successfully defending, the outpost could still fend off the attack at the cost of some military supplies if security is high enough, otherwise losing population but less than before. Additionally, successfully defending now gives more happiness.
+- Hammerhead spawns no longer spawn in player outpost levels.
+- Allow detaching the ethanol generator and some other items in the budding outpost's docking module, and the lamps in player outpost farming modules.
+- Highlighted the new outpost combat mission types in the server lobby.
+- Reduced the default fuel consumption of singularity reactors.
+- Increased the power output of the Knuckleduster's and Moral Compass's singularity reactors.
+- Reduced the default max output of Descendant batteries.
+- Made the Descendant subs' singularity reactors a bit more forgiving: the instability needs to go over 80 rather than 75 for the singularity to escape, and the tier 3 subs' reactors are more stable and fuel-efficient than the tier 2 ones. The singularity can also grow larger before it starts damaging the reactor.
+- Players primarily spawn in the airlock in player outposts too. Also added more spawnpoints to abandoned outposts' docking modules.
+
+Fixes:
+- Fixed dwellers often being unable to go fishing. Happened when they failed to find a diving knife (which was supposed to be an optional item), and they'd incorrectly complain about not being able to find oxygen tanks rather than the knife.
+- Fixed outpost monster attack missions sometimes failing to spawn the monsters in multiplayer, and many of the missions not failing but reappearing on the next round if you left the outpost without killing the monsters.
+- Fixed player outposts being indestructible when destructible outposts are disabled in the server settings, which meant anything already broken in them could never be repaired. Outposts affected by this in existing saves are fixed when the save is loaded.
+- Fixed being unable to claim an outpost after undocking from it and docking again.
+- Fixed pirate and loan shark attack subs counting as Coalition subs, making damaging them cost Coalition reputation.
+- Fixed the Paula Runner event repeating after her legs have been removed, making it possible to steal them an indefinite number of times.
+- Fixed the Farming and Hospitality skills showing up in crew skill lists.
+- Fixed the notification about Descendant outposts not being shown in one of the Descendants event's branches.
+- Fixed a missing line in the Latin American Spanish translation.
+- Fixed Descendant doors being vulnerable to EMP.
+- Fixed held items (e.g. the chaos bazooka) sometimes being drawn behind the diving suit helmet when the character has a lot of headwear.
+- Fixed monsters spawned by outpost defense missions potentially staying disabled if they spawned very far from the players, making it impossible to complete the mission.
+- Fixed some outpost missions not failing if you left the outpost without completing them, making them stay there.
+- Fixed the Cybernetic Descendant Arm and Leg not being fabricable after researching Cybernetic Enhancement.
+- Fixed diving suit lockers not being placeable right above oxygen tank shelves. Items placed flush next to each other no longer count as overlapping.
+- Fixed pending faction assaults taking over outposts the players had claimed in the meantime.
+- Fixed pending faction assaults taking over Tormsdale, softlocking the main story.
+- Fixed the Siren's Song event softlocking after defeating the attack submarine.
+- Fixed the arrow keys being able to adjust the singularity reactor's containment field graph when automatic control is on and the sliders are actually disabled.
+- Fixed freezes/stutters in player outposts in multiplayer caused by the outpost UIs being recreated whenever dwellers, workstation assignments or research were synced.
+- Fixed bots only using the kinetic hammer prosthetic when it has phosphorus loaded.
+- Fixed outposts sometimes spawning with too few NPCs if their population had changed before the first visit. Unvisited outposts affected by this in existing saves are fixed when the save is loaded.
+
+Modding:
+- Fixed the inventories of creatures saved in submarines and outposts being wiped when loading a singleplayer save, and their team and character info not being saved.
+
+-------------------------------------------------------------------------------------------------------------------------------------------------
 v1.29.3.1 (Home & Harbor Hotfix 1)
 -------------------------------------------------------------------------------------------------------------------------------------------------
 

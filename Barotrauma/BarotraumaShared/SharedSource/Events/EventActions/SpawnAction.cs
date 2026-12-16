@@ -670,6 +670,7 @@ namespace Barotrauma
                 return potentialSpawnPoints.GetRandomUnsynced();
             }
 
+            var spawnPointsBeforeLocationFilter = validSpawnPoints.ToList();
             switch (spawnLocation)
             {
                 case SpawnLocationType.MainPath:
@@ -689,6 +690,13 @@ namespace Barotrauma
                 case SpawnLocationType.AbyssCave:
                     validSpawnPoints = validSpawnPoints.Where(p => p.WorldPosition.Y < Level.Loaded.AbyssStart && p.Cave != null);
                     break;
+            }
+            if (validSpawnPoints.None())
+            {
+                // All the candidates were filtered out by the location-specific checks, fallback to the unfiltered spawnpoints
+                // instead of failing to spawn and blocking an event
+                DebugConsole.AddWarning($"Could not find a valid spawn point in the spawn location \"{spawnLocation}\" for {debugLogName ?? "unknown"}. Choosing a spawn point ignoring the location restrictions.");
+                validSpawnPoints = spawnPointsBeforeLocationFilter;
             }
 
             //avoid using waypoints if there's any actual spawnpoints available

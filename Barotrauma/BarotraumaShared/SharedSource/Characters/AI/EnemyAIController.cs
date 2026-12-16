@@ -597,7 +597,7 @@ namespace Barotrauma
                 }
                 else if (PetBehavior != null && 
                     (
-                    (!Character.IsOnFriendlyTeam(targetCharacter) &&
+                    (!Character.IsOnFriendlyTeam(targetCharacter) && !targetCharacter.IsHandcuffed &&
                     // Don't consider characters with targeting disabled hostile, unless they are trying to attack me.
                     // This prevents, for example, defense bots from attacking mudraptors in a pen.
                     (targetCharacter.ForceDisableTargetingTimer <= 0f || wantsToAttackMe)) || 

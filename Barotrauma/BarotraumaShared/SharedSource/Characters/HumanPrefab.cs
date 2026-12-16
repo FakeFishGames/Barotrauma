@@ -332,22 +332,7 @@ namespace Barotrauma
 #endif
             if (itemElement.GetAttributeBool("equip", false))
             {
-                List<InvSlotType> allowedSlots;
-
-                IEnumerable<Wearable> wearableComponents = item.GetComponents<Wearable>();
-                if (wearableComponents.Count() > 0)
-                {
-                    // If the item has wearable components, try to wear it instead by only allowing the slots
-                    // used by those wearables rather than all slots the item itself could normally use.
-                    allowedSlots = wearableComponents.SelectMany(static w => w.AllowedSlots).Distinct().ToList();
-                }
-                else
-                {
-                    allowedSlots = item.AllowedSlots.Distinct().ToList();
-                }
-
-                allowedSlots.Remove(InvSlotType.Any);
-
+                List<InvSlotType> allowedSlots = CharacterInventory.GetSlotsToEquipIn(item);
                 item.UnequipAutomatically = false;
                 character.Inventory.TryPutItem(item, null, allowedSlots, allowReplacingIntactLimb: true);
             }

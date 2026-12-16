@@ -758,6 +758,14 @@ namespace HomeAndHarbor
             }
             set
             {
+                // If the amount is unknown (e.g. unvisited outpost), the getter substitutes the simulated value, which is only a placeholder.
+                // Don't let a change on top of it become the real value, that's determined when the outpost is generated
+                // (e.g. a real BasePopulation caps how many NPCs OutpostGenerator spawns).
+                if (GetAmount() < 0 && SimulatedValue >= 0)
+                {
+                    return;
+                }
+
                 //only clamp in the direction of the change: if the resource is already above the max (or below the min),
                 //e.g. due to the amount being set to match the items in the outpost, it shouldn't be immediately clamped down to the max
                 float currentAmount = Amount;

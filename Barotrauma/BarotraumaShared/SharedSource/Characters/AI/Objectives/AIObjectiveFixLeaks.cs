@@ -19,7 +19,7 @@ namespace Barotrauma
             PrioritizedHull = prioritizedHull;
         }
 
-        protected override bool IsValidTarget(Gap gap) => IsValidTarget(gap, character, AllowInAnySub, AllowInFriendlySubs);
+        protected override bool IsValidTarget(Gap gap) => IsValidTarget(gap, character, AllowInAnySub);
 
         public static float GetLeakSeverity(Gap leak)
         {
@@ -70,7 +70,7 @@ namespace Barotrauma
         protected override void OnObjectiveCompleted(AIObjective objective, Gap target)
             => HumanAIController.RemoveTargets<AIObjectiveFixLeaks, Gap>(character, target);
 
-        public static bool IsValidTarget(Gap gap, Character character, bool allowInAnySub = false, bool allowInFriendlySubs = false)
+        public static bool IsValidTarget(Gap gap, Character character, bool allowInAnySub = false)
         {
             if (gap == null) { return false; }
             // Don't fix a leak on a wall section set to be ignored
@@ -81,7 +81,9 @@ namespace Barotrauma
             }
             if (gap.ConnectedWall == null || gap.ConnectedDoor != null || gap.Open <= 0 || gap.linkedTo.All(l => l == null)) { return false; }
             if (gap.Submarine == null || character.Submarine == null) { return false; }
-            if (!IsAllowedInSubmarine(gap.Submarine, character, allowInAnySub, allowInFriendlySubs))
+            //AllowInFriendlySubs only means the bot may do the objective while standing in a friendly NPC sub/outpost (see IsAllowed),
+            //not that the leaks in those subs are valid targets (player crew shouldn't go fixing leaks in NPC outposts)
+            if (!IsAllowedInSubmarine(gap.Submarine, character, allowInAnySub, allowInFriendlySubs: false))
             {
                 return false;
             }

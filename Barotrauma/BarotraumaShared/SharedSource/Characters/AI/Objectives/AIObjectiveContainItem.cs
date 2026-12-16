@@ -37,6 +37,12 @@ namespace Barotrauma
         private readonly HashSet<Item> containedItems = new HashSet<Item>();
 
         public bool AllowToFindDivingGear { get; set; } = true;
+        /// <summary>
+        /// Is the goal of this objective to get diving gear (e.g. an oxygen tank for <see cref="AIObjectiveFindDivingGear"/>)?
+        /// Passed on to the subobjectives, so the bot doesn't refuse to go get the item from a hull that requires diving gear.
+        /// See <see cref="AIObjectiveGetItem.IsFindDivingGearSubObjective"/>.
+        /// </summary>
+        public bool IsFindDivingGearSubObjective { get; set; }
         public bool AllowDangerousPressure { get; set; }
         public float ConditionLevel { get; set; } = 1;
         public bool Equip { get; set; }
@@ -227,6 +233,7 @@ namespace Barotrauma
                 {
                     TryAddSubObjective(ref goToObjective, () => new AIObjectiveGoTo(container.Item, character, objectiveManager, getDivingGearIfNeeded: AllowToFindDivingGear)
                     {
+                        IsFindDivingGearSubObjective = IsFindDivingGearSubObjective,
                         DialogueIdentifier = AIObjectiveGoTo.DialogCannotReachTarget,
                         TargetName = container.Item.Name,
                         AbortCondition = obj =>
@@ -257,6 +264,7 @@ namespace Barotrauma
                             ignoredContainerIdentifiers = ignoredContainerIdentifiers,
                             ignoredItems = containedItems,
                             AllowToFindDivingGear = AllowToFindDivingGear,
+                            IsFindDivingGearSubObjective = IsFindDivingGearSubObjective,
                             AllowDangerousPressure = AllowDangerousPressure,
                             TargetCondition = ConditionLevel,
                             ItemFilter = (Item potentialItem) =>

@@ -181,8 +181,22 @@ namespace HomeAndHarbor
             }
         }
 
+        private bool needsRefresh;
+
+        /// <summary>
+        /// Marks the overview as needing a rebuild the next time it's visible.
+        /// </summary>
         public void Refresh()
         {
+            needsRefresh = true;
+        }
+
+        /// <summary>
+        /// Rebuilds the overview if it has been marked for refresh.
+        /// </summary>
+        public void RefreshIfNeeded()
+        {
+            if (!needsRefresh) { return; }
             RefreshContent();
         }
 
@@ -209,7 +223,8 @@ namespace HomeAndHarbor
                 Stretch = true
             };
 
-            RefreshContent();
+            // The content is built when the overview is first shown
+            needsRefresh = true;
         }
 
         /// <summary>
@@ -268,6 +283,7 @@ namespace HomeAndHarbor
         private void RefreshContent()
         {
             if (contentContainer is null) { return; }
+            needsRefresh = false;
             contentContainer.ClearChildren();
 
             var alerts = GetAlerts()

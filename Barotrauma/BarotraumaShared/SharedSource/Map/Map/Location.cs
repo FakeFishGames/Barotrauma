@@ -1361,7 +1361,9 @@ namespace Barotrauma
             {
                 foreach (Location location in map.Locations)
                 {
-                    foreach (Mission mission in location.AvailableMissions)
+                    //CheckDestinationStillValid can remove the mission from AvailableMissions,
+                    //so let's make a copy to avoid a "collection was modified" exception 
+                    foreach (Mission mission in location.AvailableMissions.ToList())
                     {
                         mission.CheckDestinationStillValid();
                     }

@@ -294,6 +294,32 @@ namespace Barotrauma
             return false;
         }
 
+        /// <summary>
+        /// The slots to try when an item should spawn equipped (equip="true"). Prefers wearing over holding, and excludes the Any slot.
+        /// </summary>
+        public static List<InvSlotType> GetSlotsToEquipIn(Item item)
+        {
+            List<InvSlotType> allowedSlots;
+
+            // Item.AllowedSlots merges the slots of all the item's Pickable components.
+            // If the item has Wearable components, filter in only the slots from those, so the characters wear instead of hold it.
+            IEnumerable<Wearable> wearableComponents = item.GetComponents<Wearable>();
+            if (wearableComponents.Any())
+            {
+                // There can be several Wearables with different slots
+                allowedSlots = wearableComponents.SelectMany(static wearable => wearable.AllowedSlots).Distinct().ToList();
+            }
+            else
+            {
+                allowedSlots = item.AllowedSlots.Distinct().ToList();
+            }
+
+            // TryPutItem tries Any before the limb slots, filter those out too or the item would end up in an inventory slot instead of being equipped
+            allowedSlots.RemoveAll(static slot => slot == InvSlotType.Any);
+
+            return allowedSlots;
+        }
+
         public bool IsInHealthInterfaceSlot(Item item)
         {
             foreach (var healthInterfaceSlot in EnumExtensions.GetIndividualFlags(HealthInterfaceSlots))

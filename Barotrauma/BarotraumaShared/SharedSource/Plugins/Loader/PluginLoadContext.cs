@@ -20,6 +20,17 @@ namespace Barotrauma.Plugins
         /// </summary>
         private readonly AssemblyDependencyResolver resolver;
 
+        /// <summary>
+        /// Directory of the main plugin assembly, as given by the content package.
+        /// </summary>
+        private readonly string mainAssemblyDir;
+
+        /// <summary>
+        /// Directory of the main plugin assembly, as seen by <see cref="resolver"/>. On Unix the resolver resolves
+        /// symlinks (realpath), so this can differ from <see cref="mainAssemblyDir"/>, e.g. on Flatpak Steam.
+        /// </summary>
+        private readonly string resolvedMainAssemblyDir;
+
         public PluginLoadContext(PluginInfoFile pluginInfoFile, string? name, bool isCollectible = false) : base(name, isCollectible)
         {
             this.pluginInfoFile = pluginInfoFile;
@@ -29,11 +40,27 @@ namespace Barotrauma.Plugins
             // 2. Call overriden Load()
             // 3. Look in the default ALC context
             // 4. Resolving event
-            
-            resolver = new AssemblyDependencyResolver(pluginInfoFile.MainPluginInfo.AssemblyPath.FullPath);
+
+            string mainAssemblyPath = pluginInfoFile.MainPluginInfo.AssemblyPath.FullPath;
+            resolver = new AssemblyDependencyResolver(mainAssemblyPath);
+
+            mainAssemblyDir = System.IO.Path.GetDirectoryName(mainAssemblyPath) ?? "";
+            string? resolvedMainAssemblyPath = resolver.ResolveAssemblyToPath(AssemblyName.GetAssemblyName(mainAssemblyPath));
+
+            resolvedMainAssemblyDir = System.IO.Path.GetDirectoryName(resolvedMainAssemblyPath ?? mainAssemblyPath) ?? "";
 
             Resolving += OnResolving;
             Unloading += OnUnloading;
+        }
+
+        /// <summary>
+        /// Converts a path returned by <see cref="resolver"/> into the corresponding path under the content package's folder,
+        /// so it can be compared against the content package's paths (which may go through symlinks the resolver has resolved).
+        /// </summary>
+        private string ToContentPackagePath(string resolvedPath)
+        {
+            string relativePath = System.IO.Path.GetRelativePath(resolvedMainAssemblyDir, resolvedPath);
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(mainAssemblyDir, relativePath));
         }
 
         protected override Assembly? Load(AssemblyName assemblyName)
@@ -45,7 +72,8 @@ namespace Barotrauma.Plugins
             string? assemblyPath = resolver.ResolveAssemblyToPath(assemblyName);
             if (assemblyPath != null)
             {
-                if (!PluginLoader.IsAllowedAssemblyPath(pluginInfoFile, assemblyPath)) 
+                assemblyPath = ToContentPackagePath(assemblyPath);
+                if (!PluginLoader.IsAllowedAssemblyPath(pluginInfoFile, assemblyPath))
                 { 
                     return null; 
                 }
@@ -61,6 +89,7 @@ namespace Barotrauma.Plugins
             string? libraryPath = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
             if (libraryPath != null)
             {
+                libraryPath = ToContentPackagePath(libraryPath);
                 if (!PluginLoader.IsAllowedNativeLibraryPath(pluginInfoFile, libraryPath)) 
                 { 
                     return IntPtr.Zero; 

@@ -292,7 +292,7 @@ public sealed partial class ResearchManager
         {
             foreach (TechnologyUI ui in instance.TechnologyUIs)
             {
-                ui.RecreateFramesAndTierLabels();
+                ui.MarkForRecreate();
             }
             instance.OutpostOverviewUI?.Refresh();
         }

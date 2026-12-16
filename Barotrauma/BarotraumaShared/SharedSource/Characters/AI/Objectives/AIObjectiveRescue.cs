@@ -392,7 +392,7 @@ namespace Barotrauma
                                 ("[treatment1]", itemListStr),
                                 ("[treatment2]", itemNameList.Last()));
                         }
-                        if (Target != character && character.IsOnPlayerTeam)
+                        if (Target != character && character.IsOnPlayerTeamOrPlayerOutpostDweller)
                         {
                             character.Speak(TextManager.GetWithVariables("DialogListRequiredTreatments",
                                 ("[targetname]", Target.DisplayName, FormatCapitals.No),
@@ -415,7 +415,7 @@ namespace Barotrauma
                             onAbandon: () =>
                             {
                                 Abandon = true;
-                                if (character.IsOnPlayerTeam)
+                                if (character.IsOnPlayerTeamOrPlayerOutpostDweller)
                                 {
                                     SpeakCannotTreat();
                                 }
@@ -488,7 +488,7 @@ namespace Barotrauma
         protected override bool CheckObjectiveState()
         {
             IsCompleted = AIObjectiveRescueAll.GetVitalityFactor(Target) >= AIObjectiveRescueAll.GetVitalityThreshold(objectiveManager, character, Target);
-            if (IsCompleted && Target != character && character.IsOnPlayerTeam)
+            if (IsCompleted && Target != character && character.IsOnPlayerTeamOrPlayerOutpostDweller)
             {
                 string textTag = performedCpr ? "DialogTargetResuscitated" : "DialogTargetHealed";
                 string message = TextManager.GetWithVariable(textTag, "[targetname]", Target.DisplayName)?.Value;

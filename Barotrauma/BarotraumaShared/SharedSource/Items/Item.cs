@@ -2286,13 +2286,25 @@ namespace Barotrauma
         public bool HasAccess(Character character)
         {
             if (character.IsBot && IgnoreByAI(character)) { return false; }
-            if (!IsInteractable(character)) { return false; }
+            // The items of swappable prostheses can be hidden (DrawActiveItem="false"), which shouldn't prevent using them
+            if (!IsInteractable(character, allowHiddenItems: ProstheticSwappableIndex >= 0)) { return false; }
             var itemContainer = GetComponent<ItemContainer>();
             if (itemContainer != null && !itemContainer.HasAccess(character)) { return false; }
             if (Container != null && !Container.HasAccess(character)) { return false; }
+            //if the item is inside a prosthetic (e.g. the blade of the blade arm), it's unaccessible unless the character has equipped the prosthetic
+            if (IsInsideUnequippedProsthesis(character)) { return false; }
             // CanBePicked is expected to be false for attached holdables, so let's not deny access to those
             if (GetComponent<Pickable>() is { CanBePicked: false, IsAttached: false }) { return false; }
             return true;
+        }
+
+        /// <summary>
+        /// Is the item inside a <see cref="SwappableProsthetic"/> (e.g. the blade of the blade arm) the character hasn't equipped?
+        /// The items of a prosthesis can only be used when it's fitted to the character's arm.
+        /// </summary>
+        public bool IsInsideUnequippedProsthesis(Character character)
+        {
+            return Container?.GetComponent<SwappableProsthetic>() is { } prosthetic && !character.HasEquippedItem(prosthetic.Item);
         }
 
         public bool IsOwnedBy(Entity entity) => FindParentInventory(i => i.Owner == entity) != null;

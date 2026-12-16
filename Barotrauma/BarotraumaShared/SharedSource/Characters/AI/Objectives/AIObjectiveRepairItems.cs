@@ -65,7 +65,7 @@ namespace Barotrauma
 
         protected override bool IsValidTarget(Item item)
         {
-            if (!ViableForRepair(item, character, HumanAIController, AllowInAnySub, AllowInFriendlySubs)) { return false; };
+            if (!ViableForRepair(item, character, HumanAIController, AllowInAnySub)) { return false; };
             if (!Objectives.ContainsKey(item))
             {
                 if (item != character.SelectedItem)
@@ -80,9 +80,9 @@ namespace Barotrauma
             return !IsItemRepairedByAnother(character, item);
         }
 
-        public static bool ViableForRepair(Item item, Character character, HumanAIController humanAIController, bool allowInAnySub = false, bool allowInFriendlySubs = false)
+        public static bool ViableForRepair(Item item, Character character, HumanAIController humanAIController, bool allowInAnySub = false)
         {
-            if (!IsValidTarget(item, character, allowInAnySub, allowInFriendlySubs)) { return false; }
+            if (!IsValidTarget(item, character, allowInAnySub)) { return false; }
             if (item.CurrentHull == null) { return true; }
             if (item.CurrentHull.FireSources.Count > 0) { return false; }
             // Don't repair items in rooms that have enemies inside.
@@ -145,7 +145,7 @@ namespace Barotrauma
         protected override void OnObjectiveCompleted(AIObjective objective, Item target)
             => HumanAIController.RemoveTargets<AIObjectiveRepairItems, Item>(character, target);
 
-        public static bool IsValidTarget(Item item, Character character, bool allowInAnySub = false, bool allowInFriendlySubs = false)
+        public static bool IsValidTarget(Item item, Character character, bool allowInAnySub = false)
         {
             if (item == null) { return false; }
             if (item.IgnoreByAI(character)) { return false; }
@@ -153,9 +153,9 @@ namespace Barotrauma
             if (item.IsFullCondition) { return false; }
             if (item.Submarine == null || character.Submarine == null) { return false; }
             if (item.IsClaimedByBallastFlora) { return false; }
-            //player crew ignores items in NPC outposts
-            if (character.IsOnPlayerTeam && item.Submarine.Info.IsOutpost && character.TeamID != item.Submarine.TeamID) { return false; }
-            if (!IsAllowedInSubmarine(item.Submarine, character, allowInAnySub, allowInFriendlySubs)) { return false; }
+            //AllowInFriendlySubs only means the bot may do the objective while standing in a friendly NPC sub/outpost (see IsAllowed),
+            //not that the items in those subs are necessarily valid targets
+            if (!IsAllowedInSubmarine(item.Submarine, character, allowInAnySub, allowInFriendlySubs: false)) { return false; }
             if (!character.Submarine.IsEntityFoundOnThisSub(item, includingConnectedSubs: true, allowDifferentTeam: true, allowDifferentType: true)) { return false; }
             if (item.Repairables.None()) { return false; }
             System.Diagnostics.Debug.Assert(item.Repairables.Any(), "Invalid target in AIObjectiveRepairItems - the objective should only be checking items that have a Repairable component (Item.RepairableItems)");

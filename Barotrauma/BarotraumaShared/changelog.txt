@@ -1,4 +1,42 @@
 ﻿-------------------------------------------------------------------------------------------------------------------------------------------------
+v1.15.40.0 (DLC Companion Update Hotfix 2)
+-------------------------------------------------------------------------------------------------------------------------------------------------
+
+Changes:
+- Bots wear a diving suit when going into rooms that have openings to the outside or are connected to rooms with severe leaks, not just rooms with increased pressure.
+- Made the inventories of the ammo shelf variants vertical.
+
+Multiplayer:
+- Fixed a potential crash related to voice chat.
+
+Fixes:
+- Fixed disabling friendly fire making it impossible to amputate your crewmates' limbs.
+- Fixed bots being able to take and equip a weapon out of a prosthesis (e.g. the blade from the blade arm) without having the prosthesis equipped.
+- Fixed Sootman and the rescuees in other outpost rescue missions turning hostile if the outpost turns hostile towards you.
+- Fixed pets and defense bots attacking handcuffed hostiles.
+- Fixed fabricators, deconstructors and medical fabricators linked to a shared cabinet getting grouped together in the submarine customization menu, so swapping one of them would swap all of them.
+- Fixed mantises' concealment effect running out before they actually spawn.
+- Fixed a fractal guardian variant attacking the doors and walls of alien ruins.
+- Fixed an exception when a location changes type and one of the missions available from it no longer has a valid destination.
+- Fixed bots going to repair items or fix leaks in other teams' submarines, e.g. boarding neutral subs you've docked with (and then getting attacked by that sub's crew).
+- Fixed abandoned outpost missions showing markers for creatures even after they've been removed (e.g. deconstructed).
+- Fixed being unable to dismiss the hint about the command UI.
+- Fixed bots being unable to get oxygen tanks for their diving suit from flooded hulls.
+- Fixed bots having trouble getting back inside the sub if they run out of oxygen outdoors.
+
+Modding:
+- Fixed plugins (code mods) failing to load their dependencies on Linux when the game is installed through Flatpak.
+- Status effects can be made to ignore friendly fire restrictions with IgnoreFriendlyFireRestrictions (used by the bone saw's amputation effects).
+- Added an IsLoadedFromSave property, which can be used in status effects to check whether a character was loaded from a save.
+- Fixed characters not getting several of the same prosthetic equipped when they're defined in the character's job.
+- Fixed a crash when saving the character info of a character with no job or specifier tags.
+- Fixed errors when loading the bonethresher in the character editor.
+- Fixed StatusEffect's SpawnCharacter not removing the previous character or transferring afflictions/buffs or control if TransferInventory is enabled and the characters' inventories have a mismatching number of slots. Now only the inventory transfer is skipped and a warning logged, but the rest works.
+- CheckLocationAction's RequiredLocationType now supports multiple values.
+- The 'showitemxml' command now also displays ItemComponents added by ItemExtensions.
+- Added a UsableWhenEmpty property to melee weapons, which makes bots realize the the weapon can be used even if none of its PreferredContainedItems are loaded in (like the kinetic hammer).
+
+-------------------------------------------------------------------------------------------------------------------------------------------------
 v1.15.38.1 (DLC Companion Update Hotfix 1)
 -------------------------------------------------------------------------------------------------------------------------------------------------
 

@@ -168,6 +168,12 @@ namespace Barotrauma
         /// </summary>
         public bool IgnoreFactionHostility { get; set; }
 
+        /// <summary>
+        /// If disabled, <see cref="TryMarkTeamAsHostile"/> never marks the player team (Team1) as hostile for this NPC, e.g. when the player damages the outpost the NPC is in.
+        /// Used for NPCs the player is supposed to rescue (e.g. prisoners in jailbreak missions). Doesn't prevent the NPC from defending itself if attacked.
+        /// </summary>
+        public bool CanMarkPlayerTeamAsHostile { get; set; } = true;
+
         private class HullSafety
         {
             public float safety;
@@ -1209,7 +1215,7 @@ namespace Barotrauma
                     {
                         foreach (var gap in hull.ConnectedGaps)
                         {
-                            if (AIObjectiveFixLeaks.IsValidTarget(gap, Character, allowInAnySub: false, allowInFriendlySubs: true))
+                            if (AIObjectiveFixLeaks.IsValidTarget(gap, Character, allowInAnySub: false))
                             {
                                 if (AddTargets<AIObjectiveFixLeaks, Gap>(Character, gap) && newOrder == null && !gap.IsRoomToRoom)
                                 {
@@ -1239,7 +1245,7 @@ namespace Barotrauma
                             foreach (Item item in Item.RepairableItems)
                             {
                                 if (item.CurrentHull != hull) { continue; }
-                                if (AIObjectiveRepairItems.IsValidTarget(item, Character, allowInAnySub: false, allowInFriendlySubs: true))
+                                if (AIObjectiveRepairItems.IsValidTarget(item, Character, allowInAnySub: false))
                                 {
                                     if (!item.Repairables.Any(r => r.IsBelowRepairIconThreshold)) { continue; }
                                     if (AddTargets<AIObjectiveRepairItems, Item>(Character, item) && newOrder == null && !ObjectiveManager.HasActiveObjective<AIObjectiveRepairItem>())
@@ -1313,7 +1319,7 @@ namespace Barotrauma
 
         private void SpeakAboutIssues()
         {
-            if (!Character.IsOnPlayerTeam) { return; }
+            if (!Character.IsOnPlayerTeamOrPlayerOutpostDweller) { return; }
             if (Character.SpeechImpediment >= 100) { return; }
             float minDelay = 0.5f, maxDelay = 2f;
             if (Character.Oxygen < CharacterHealth.InsufficientOxygenThreshold)
@@ -1982,15 +1988,25 @@ namespace Barotrauma
         {
             needsSuit = false;
             bool needsAir = Character.NeedsAir && Character.CharacterHealth.OxygenLowResistance < 1;
+
+            //if the current or a connected hull has a largeish gap to the outside, opt for a diving suit
+            //search depth of 5 should be enough to catch nearby rooms, but not e.g. something at the other side of the sub
+            const int SearchDepth = 5;
+            //the gaps must be half-way to becoming a "large gap", meaning that small leaks don't immediately require a suit
+            float minGapOpenness = (Structure.SmallGapOpenness + Structure.LargeGapOpenness) / 2;
+            bool hasGapsToOutside = hull != null && hull
+                .GetConnectedHulls(includingThis: true, searchDepth: SearchDepth, ignoreClosedGaps: true)
+                .Any(h => h.ConnectedGaps.Any(gap => !gap.IsRoomToRoom && gap.Open > minGapOpenness));
+
             if (hull == null || 
                 hull.WaterPercentage > 90 || 
                 hull.LethalPressure > 0 || 
-                hull.ConnectedGaps.Any(gap => !gap.IsRoomToRoom && gap.Open > 0.9f))
+                hasGapsToOutside)
             {
                 if (!Character.IsImmuneToPressure)
                 {
                     // Always require a diving suit when operating an item in a flooding room.
-                    needsSuit = hull == null || hull.LethalPressure > 0 || objectiveManager?.CurrentOrder is AIObjectiveOperateItem operateItem && operateItem.GetTarget().Item.CurrentHull == hull;   
+                    needsSuit = hull == null || hull.LethalPressure > 0 || hasGapsToOutside || objectiveManager?.CurrentOrder is AIObjectiveOperateItem operateItem && operateItem.GetTarget().Item.CurrentHull == hull;   
                 }
                 return needsAir || needsSuit;
             }
@@ -2357,7 +2373,7 @@ namespace Barotrauma
                     {
                         var connectedHulls = thief.Submarine.GetHulls(alsoFromConnectedSubs: true);
                         if (item.HasTag(Tags.FireExtinguisher) && connectedHulls.Any(h => h.FireSources.Any())) { continue; }
-                        if (item.HasTag(Tags.DivingGear) && connectedHulls.Any(h => h.ConnectedGaps.Any(g => AIObjectiveFixLeaks.IsValidTarget(g, thief, allowInAnySub: true, allowInFriendlySubs: true)))) { continue; }
+                        if (item.HasTag(Tags.DivingGear) && connectedHulls.Any(h => h.ConnectedGaps.Any(g => AIObjectiveFixLeaks.IsValidTarget(g, thief, allowInAnySub: true)))) { continue; }
                     }
                     if (item.HasTag(Tags.Handcuffs) && thief.HasEquippedItem(item))
                     {
@@ -2503,7 +2519,7 @@ namespace Barotrauma
                 case "reportbreach":
                     foreach (var gap in hull.ConnectedGaps)
                     {
-                        if (AIObjectiveFixLeaks.IsValidTarget(gap, character, allowInAnySub: false, allowInFriendlySubs: true))
+                        if (AIObjectiveFixLeaks.IsValidTarget(gap, character, allowInAnySub: false))
                         {
                             AddTargets<AIObjectiveFixLeaks, Gap>(character, gap);
                         }
@@ -2513,7 +2529,7 @@ namespace Barotrauma
                     foreach (var item in Item.RepairableItems)
                     {
                         if (item.CurrentHull != hull) { continue; }
-                        if (AIObjectiveRepairItems.IsValidTarget(item, character, allowInAnySub: false, allowInFriendlySubs: true))
+                        if (AIObjectiveRepairItems.IsValidTarget(item, character, allowInAnySub: false))
                         {
                             if (item.Repairables.All(r => r.IsBelowRepairThreshold)) { continue; }
                             AddTargets<AIObjectiveRepairItems, Item>(character, item);
@@ -2898,6 +2914,12 @@ namespace Barotrauma
             if (team == CharacterTeamType.Team1 &&
                 Character.TeamID == CharacterTeamType.FriendlyNPC && 
                 Level.IsLoadedTeam1Outpost)
+            {
+                return;
+            }
+
+            //e.g. rescue targets shouldn't turn against the player because the player had to fight their way through the outpost
+            if (team == CharacterTeamType.Team1 && !CanMarkPlayerTeamAsHostile)
             {
                 return;
             }

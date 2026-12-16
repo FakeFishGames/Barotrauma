@@ -426,6 +426,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
             ResourceManager = new ResourceManager(location, this, element.GetChildElement(nameof(ResourceManager)));
         }
         SerializableProperty.DeserializeProperties(this, element);
+        RepairPopulationSetFromSimulatedValue();
 
         pendingModuleRemovals = element.GetAttributeIntArray(nameof(pendingModuleRemovals), []).ToList();
         SetPendingChangesInLatestSave(element);
@@ -930,6 +931,30 @@ internal partial class PersistentOutpostData : ISerializableEntity
             location.SetExtraField(nameof(PersistentOutpostData), 
                 new PersistentOutpostData(outpostDataElement, location));
         }
+    }
+
+    /// <summary>
+    /// Repairs saves affected by a nasty bug where changes to the basepopulation resource (passive generation, mission rewards)
+    /// in an unvisited outpost were applied on top of its simulated value and saved as the real BasePopulation.
+    /// The real value caps how many NPCs OutpostGenerator spawns, so outposts could lose NPCs on the first visit.
+    /// </summary>
+    private void RepairPopulationSetFromSimulatedValue()
+    {
+        // Player outposts keep InitialPopulation unknown on purpose, and track the population through their dwellers instead
+        if (IsPlayerOwned) { return; }
+
+        // Outside player outposts, both values are unknown (-1) until OutpostGenerator fills them in on the first visit, and Location.ChangeType makes both unknown again.
+        // So a known base population with an unknown initial population can only come from the bug.
+        // Note: Can't help outposts that were already visited with the wrong value, since their InitialPopulation is already known.
+        if (Location.InitialPopulation > -1 || Location.BasePopulation < 0)
+        {
+            return;
+        }
+
+        DebugConsole.NewMessage(
+            $"Location {Location.DisplayName} had a base population ({Location.BasePopulation}) set before the outpost was generated, resetting it to unknown.",
+            Color.Orange);
+        Location.BasePopulation = -1;
     }
 
     public static PersistentOutpostData GetPersistentOutpostData(Location location)

@@ -1081,7 +1081,7 @@ namespace Barotrauma.Items.Components
                 bool leakFixed = (leak.Open <= 0.0f || leak.Removed) && 
                     (leak.ConnectedWall == null || leak.ConnectedWall.Sections.Max(s => s.damage) < 0.1f);
 
-                if (leakFixed && leak.FlowTargetHull?.DisplayName != null && character.IsOnPlayerTeam)
+                if (leakFixed && leak.FlowTargetHull?.DisplayName != null && character.IsOnPlayerTeamOrPlayerOutpostDweller)
                 {
                     if (!leak.FlowTargetHull.ConnectedGaps.Any(g => !g.IsRoomToRoom && g.Open > 0.0f))
                     {

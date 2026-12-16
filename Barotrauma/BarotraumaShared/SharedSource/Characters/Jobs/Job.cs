@@ -195,12 +195,7 @@ namespace Barotrauma
 
             if (jobItem.Equip)
             {
-                //if the item is both pickable and wearable, try to wear it instead of picking it up
-                List<InvSlotType> allowedSlots =
-                   item.GetComponents<Pickable>().Count() > 1 ?
-                   new List<InvSlotType>(item.GetComponent<Wearable>()?.AllowedSlots ?? item.GetComponent<Pickable>().AllowedSlots) :
-                   new List<InvSlotType>(item.AllowedSlots);
-                allowedSlots.Remove(InvSlotType.Any);
+                List<InvSlotType> allowedSlots = CharacterInventory.GetSlotsToEquipIn(item);
                 item.UnequipAutomatically = false;
                 character.Inventory.TryPutItem(item, user: null, allowedSlots: allowedSlots, allowReplacingIntactLimb: true);
             }

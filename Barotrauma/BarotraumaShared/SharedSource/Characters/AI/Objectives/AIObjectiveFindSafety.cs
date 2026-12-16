@@ -208,7 +208,12 @@ namespace Barotrauma
                     if (divingGearObjective == null)
                     {
                         cannotFindDivingGear = false;
-                        RemoveSubObjective(ref goToObjective);
+                        //when outside, keep heading back in: diving gear can't be found outside,
+                        //the objective can only use what the bot has in their inventory (e.g. swap in a spare tank)
+                        if (currentHull != null)
+                        {
+                            RemoveSubObjective(ref goToObjective);
+                        }
                         TryAddSubObjective(ref divingGearObjective,
                         constructor: () => new AIObjectiveFindDivingGear(character, needsDivingSuit, objectiveManager),
                         onAbandon: () =>

@@ -652,6 +652,8 @@ namespace Barotrauma
                     new XAttribute("team", team)));
             }
 
+            SaveCreatures(modeElement);
+
             //save and remove all items that are in someone's inventory so they don't get included in the sub file as well
             foreach (Character c in Character.CharacterList)
             {
@@ -669,7 +671,6 @@ namespace Barotrauma
                 c.Info.SaveOrderData();
             }
 
-            SaveCreatures(modeElement);
             CrewManager.Save(modeElement);
 
             CampaignMetadata.Save(modeElement);

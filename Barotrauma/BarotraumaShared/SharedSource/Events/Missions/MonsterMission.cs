@@ -255,6 +255,10 @@ namespace Barotrauma
             foreach (var monster in monsters)
             {
                 monster.Enabled = false;
+                if (level is { Type: LevelData.LevelType.Outpost })
+                {
+                    monster.KeepEnabledRegardlessOfDistanceFromPlayers = true;
+                }
                 if (monster.Params.AI != null && monster.Params.AI.EnforceAggressiveBehaviorForMissions)
                 {
                     monster.Params.AI.FleeHealthThreshold = 0;
@@ -309,7 +313,10 @@ namespace Barotrauma
             float delay = 0.0f;
             foreach (var monster in monsterWave.Monsters)
             {
-                CoroutineManager.Invoke(() => { monster.DisabledByEvent = false; }, delay);
+                CoroutineManager.Invoke(() => 
+                { 
+                    monster.DisabledByEvent = false;
+                }, delay);
                 delay += delayBetweenMonsters;
             }
         }

@@ -430,7 +430,10 @@ namespace Barotrauma
             }
             if (Abandon) { return; }
 
-            if (!IsFindDivingGearSubObjective)
+            //outside and heading inside: just keep going. Diving gear can't be found outside,
+            //and abandoning here would leave the bot drifting outside instead of getting back in.
+            bool isReturningInside = !isInside && targetHull != null;
+            if (!IsFindDivingGearSubObjective && !isReturningInside)
             {
                 bool needsDivingSuit = (!isInside || hasOutdoorNodes) && !character.IsImmuneToPressure;
                 bool tryToGetDivingGear = needsDivingSuit || HumanAIController.NeedsDivingGear(targetHull, out needsDivingSuit);

@@ -77,11 +77,12 @@ namespace Barotrauma
                 {
                     if (items.Any())
                     {
-                        return items.Where(it => !it.Removed && it.Condition > 0.0f).Cast<Entity>().Concat(requireKill.Where(c => !c.Removed && !c.IsDead)).Concat(requireRescue);
+                        return items.Where(it => !it.Removed && it.Condition > 0.0f).Cast<Entity>().Concat(requireKill.Where(c => !c.Removed && !c.IsDead)).Concat(requireRescue.Where(c => !c.Removed));
                     }
                     else
                     {
-                        return requireKill.Concat(requireRescue);
+                        //skip removed characters (e.g. a deconstructed corpse), their position can't be read anymore (the collider is gone)
+                        return requireKill.Concat(requireRescue).Where(c => !c.Removed);
                     }
                 }
             }
@@ -281,6 +282,11 @@ namespace Barotrauma
             if (requiresRescue)
             {
                 requireRescue.Add(spawnedCharacter);
+                //don't let the rescue target turn hostile because of e.g. the player fighting the outpost (which is likely in a hostile outpost)
+                if (spawnedCharacter.AIController is HumanAIController humanAi)
+                {
+                    humanAi.CanMarkPlayerTeamAsHostile = false;
+                }
 #if CLIENT
                 if (allowOrderingRescuees)
                 {

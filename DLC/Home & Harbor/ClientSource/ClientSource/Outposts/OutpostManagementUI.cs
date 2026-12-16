@@ -449,6 +449,30 @@ internal class OutpostManagementUI : IDisposable
         }
         this.selectedTab = selectedTab;
         UpdateResourceIndicatorVisibilities();
+        RefreshSelectedTabIfNeeded();
+    }
+
+    /// <summary>
+    /// Refreshes the currently selected tab if it has any pending changes.
+    /// </summary>
+    private void RefreshSelectedTabIfNeeded()
+    {
+        if (!isOpen) { return; }
+
+        switch (selectedTab)
+        {
+            case Tab.Overview:
+                outpostOverviewUI?.RefreshIfNeeded();
+                break;
+            case Tab.Research:
+                foreach (TechnologyUI techUi in TechnologyUIs)
+                {
+                    // Only one tree is shown at a time
+                    if (techUi.Component.Parent is not { Visible: true }) { continue; }
+                    techUi.RecreateIfNeeded();
+                }
+                break;
+        }
     }
 
     static GUILayoutGroup AddLabeledValue(GUIComponent parent, Vector2 relativeSize, LocalizedString text, GUITextBlock.TextGetterHandler textGetter)
@@ -589,12 +613,15 @@ internal class OutpostManagementUI : IDisposable
         if (isOpen)
         {
             GameMain.GameSession?.CrewManager?.DisableCommandUI();
+            RefreshSelectedTabIfNeeded();
         }
 
+#if DEBUG
         if (PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Y))
         {
             CreateUI(location);
         }
+#endif
 
         if (resourceGeneratorCheckTimer < ResourceGeneratorCheckInterval)
         {

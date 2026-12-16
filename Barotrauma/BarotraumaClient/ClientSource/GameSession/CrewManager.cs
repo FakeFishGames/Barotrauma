@@ -2113,10 +2113,16 @@ namespace Barotrauma
             commandFrame = new GUIFrame(
                 new RectTransform(Vector2.One, GUI.Canvas, anchor: Anchor.Center),
                 style: null,
-                color: Color.Transparent);
+                color: Color.Transparent)
+            {
+                CanBeFocused = false
+            };
             background = new GUIImage(
                 new RectTransform(Vector2.One, commandFrame.RectTransform, anchor: Anchor.Center),
-                "CommandBackground");
+                "CommandBackground")
+            {
+                CanBeFocused = false
+            };
             background.Color = background.Color * 0.8f;
             GUIButton startNode = null;
             if (characterContext == null)

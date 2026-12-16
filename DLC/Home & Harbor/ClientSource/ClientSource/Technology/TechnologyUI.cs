@@ -157,6 +157,25 @@ internal sealed class TechnologyUI : IDisposable
 
     private void OnDwellerWorkstationChanged(DwellerChangedEvent _)
     {
+        MarkForRecreate();
+    }
+
+    private bool needsRecreate;
+
+    /// <summary>
+    /// Marks the UI as needing a rebuild the next time it's visible.
+    /// </summary>
+    public void MarkForRecreate()
+    {
+        needsRecreate = true;
+    }
+
+    /// <summary>
+    /// Recreates the frames and tier labels if they've been marked for recreation.
+    /// </summary>
+    public void RecreateIfNeeded()
+    {
+        if (!needsRecreate) { return; }
         RecreateFramesAndTierLabels();
     }
 
@@ -165,6 +184,7 @@ internal sealed class TechnologyUI : IDisposable
     /// </summary>
     public void RecreateFramesAndTierLabels()
     {
+        needsRecreate = false;
         RecreateFrames();
         foreach (TierComponent component in tierComponents)
         {

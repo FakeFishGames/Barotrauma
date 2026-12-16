@@ -431,7 +431,12 @@ namespace Barotrauma.Networking
             var selectedSpawnPoints =
                 Level.Loaded != null && Level.Loaded.ShouldSpawnCrewInsideOutpost(teamID, isInitialSpawn: false) ? 
                 WayPoint.SelectOutpostSpawnPoints(characterInfos, teamID) :
-                WayPoint.SelectCrewSpawnPoints(characterInfos, respawnSub);
+                null;
+            if (selectedSpawnPoints == null || selectedSpawnPoints.None())
+            {
+                //no suitable spawnpoints in the outpost (e.g. it's flooded), spawn in the sub instead
+                selectedSpawnPoints = WayPoint.SelectCrewSpawnPoints(characterInfos, respawnSub);
+            }
 
             //the spawnpoints where they would spawn if they were spawned inside the main sub
             //(in order to give them appropriate ID card tags)
@@ -478,7 +483,17 @@ namespace Barotrauma.Networking
                     anyCharacterSpawnedInShuttle = true;                        
                 }
 
-                var character = Character.Create(characterInfo, (forceSpawnInMainSub ? mainSubSpawnPoints[i] : selectedSpawnPoints[i]).WorldPosition, characterInfo.Name, isRemotePlayer: !bot, hasAi: bot);
+                // The character's saved inventory gets restored below if they haven't spawned yet (e.g. a client joining mid-round)
+                // and have item data, otherwise they're given new job items (e.g. respawning after dying)
+                bool isLoadedFromSave = characterCampaignData != null && !characterCampaignData.HasSpawned && characterCampaignData.HasItemData;
+
+                var character = Character.Create(
+                    characterInfo,
+                    (forceSpawnInMainSub ? mainSubSpawnPoints[i] : selectedSpawnPoints[i]).WorldPosition,
+                    characterInfo.Name,
+                    isRemotePlayer: !bot,
+                    hasAi: bot,
+                    isLoadedFromSave: isLoadedFromSave);
                 characterCampaignData?.ApplyWalletData(character);
                 character.LoadTalents();
                 if (characterInfo.LastRewardDistribution.TryUnwrap(out int salary))

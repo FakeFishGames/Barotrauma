@@ -233,7 +233,7 @@ namespace Barotrauma
             ItemComponent target = GetTarget();
             if (useController && controller == null)
             {
-                if (character.IsOnPlayerTeam)
+                if (character.IsOnPlayerTeamOrPlayerOutpostDweller)
                 {
                     character.Speak(TextManager.GetWithVariable("DialogCantFindController", "[item]", component.Item.Name).Value, delay: 2.0f, identifier: "cantfindcontroller".ToIdentifier(), minDurationBetweenSimilar: 30.0f);
                 }

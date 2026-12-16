@@ -126,10 +126,14 @@ namespace Barotrauma.Networking
                         radioNoiseChannel.Looping = true;
                     }
                 }
-                radioNoiseChannel.Near = VoipSound.Near;
-                radioNoiseChannel.Far = VoipSound.Far;
-                radioNoiseChannel.Position = position;
-                radioNoiseChannel.Gain = noiseGain;
+                //the noise can fail to play (e.g. max number of playing instances of the sound reached), try again on the next update
+                if (radioNoiseChannel != null)
+                {
+                    radioNoiseChannel.Near = VoipSound.Near;
+                    radioNoiseChannel.Far = VoipSound.Far;
+                    radioNoiseChannel.Position = position;
+                    radioNoiseChannel.Gain = noiseGain;
+                }
             }
             else if (radioNoiseChannel != null)
             {

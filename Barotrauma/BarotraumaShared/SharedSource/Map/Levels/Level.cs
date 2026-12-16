@@ -515,18 +515,23 @@ namespace Barotrauma
         {
             if (StartOutpost != null && Type == LevelData.LevelType.Outpost)
             {
-                if (team == CharacterTeamType.Team1 && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceTeam1SpawnInsideSub))
+                bool forceRespawnInsideOutpost = !isInitialSpawn && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceRespawnInsideOutpost);
+                //ForceRespawnInsideOutpost takes precedence on respawns, so a mission can make a team start in the sub but respawn in the outpost
+                if (!forceRespawnInsideOutpost)
                 {
-                    return false;
-                }
-                else if (team == CharacterTeamType.Team2 && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceTeam2SpawnInsideSub))
-                {
-                    return false;
+                    if (team == CharacterTeamType.Team1 && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceTeam1SpawnInsideSub))
+                    {
+                        return false;
+                    }
+                    else if (team == CharacterTeamType.Team2 && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceTeam2SpawnInsideSub))
+                    {
+                        return false;
+                    }
                 }
 
                 if ((StartOutpost.Info.OutpostGenerationParams is { SpawnCrewInsideOutpost: true } && StartOutpost.GetConnectedSubs().Contains(Submarine.MainSub)) || 
                     Submarine.MainSub == null ||
-                    (!isInitialSpawn && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceRespawnInsideOutpost)))
+                    forceRespawnInsideOutpost)
                 {
                     return GameMain.GameSession.Campaign?.CurrentLocation is not { IsFactionHostile: true };
                 }
@@ -847,7 +852,7 @@ namespace Barotrauma
                     if (tunnel != startPath && tunnel != endPath && tunnel != endHole)
                     {
                         var distinctCells = tunnel.Cells.Distinct().ToList();
-                        for (int i = 2; i < distinctCells.Count; i += 3)
+                        for (int i = 0; i < distinctCells.Count; i += 3)
                         {
                             PositionsOfInterest.Add(new InterestingPosition(
                                 new Point((int)distinctCells[i].Site.Coord.X, (int)distinctCells[i].Site.Coord.Y),
@@ -889,6 +894,8 @@ namespace Barotrauma
                     }
                 }
             }
+
+            Debug.Assert(PositionsOfInterest.Any(p => p.PositionType == PositionType.MainPath), "Something went wrong during level generation: no PositionsOfInterest created on the main path.");
 
             var potentialIslands = new List<VoronoiCell>();
             foreach (var cell in pathCells)
@@ -2680,13 +2687,61 @@ namespace Barotrauma
                     alreadyUsedOutdoorsWaypoints.Add(closestWp);
                 }
 
-                // No visible waypoint in any preferred direction (something like a hatch in a recess?)
+                // TODO the horizontal path strip fallback is a bit workaroundy, rethink this/better integrate this with the rest of the method and
+                // look into smarter ways of generating the waypoints? (e.g. take into account dockedMainSubWorldBounds to generate better paths)
+
+                // An entrance at the bottom of an outpost (a hatch in the floor, or a door into a recess under the outpost) can't usually get horizontal paths,
+                // because they'd go through the outpost itself, and the paths going downwards can all get blocked by a sub docked below the outpost.
+                // So let's also generate horizontal paths from a bit below the entrance, which can go around the sides of the docked sub.
+                if (outpostOrRuin.Info.IsOutpost && outpostOrRuinWaypoints.Any() && Hull.FindHull(entranceWayPoint.WorldPosition) == null)
+                {
+                    Vector2 dropPosition = entranceWayPoint.WorldPosition - Vector2.UnitY * 250.0f;
+
+                    WayPoint dropWayPoint = null;
+                    if (Hull.FindHull(dropPosition) == null && IsVisible(entranceWayPoint.WorldPosition, dropPosition))
+                    {
+                        foreach (int direction in new int[] { -1, 1 })
+                        {
+                            // Go straight sideways until we're past the side of the outdoor waypoints (= the ring around the outpost)
+                            float endX = direction < 0 ? outpostOrRuinWaypoints.Min(wp => wp.WorldPosition.X) : outpostOrRuinWaypoints.Max(wp => wp.WorldPosition.X);
+                            
+                            Vector2 endPosition = new Vector2(endX, dropPosition.Y);
+
+                            // Don't create the horizontal strip if something is blocking the way somehow
+                            if (!IsVisible(dropPosition, endPosition)) 
+                            {
+                                continue; 
+                            }
+
+                            var closestWp = FindClosestWayPoint(endPosition, outpostOrRuinWaypoints, wp => IsVisible(wp.WorldPosition, endPosition));
+                            if (closestWp == null) { continue; }
+
+                            if (dropWayPoint == null)
+                            {
+                                dropWayPoint = new WayPoint(dropPosition, SpawnType.Path, null);
+                                entranceWayPoint.ConnectTo(dropWayPoint);
+                                newWayPoints.Add(dropWayPoint);
+                            }
+
+                            var endWayPoint = new WayPoint(endPosition, SpawnType.Path, null);
+                            newWayPoints.Add(endWayPoint);
+                            newWayPoints.AddRange(ConnectWaypoints(dropWayPoint, endWayPoint, outsideWaypointInterval));
+                            newWayPoints.AddRange(ConnectWaypoints(endWayPoint, closestWp, outsideWaypointInterval));
+                            alreadyUsedOutdoorsWaypoints.Add(closestWp);
+                        }
+                    }
+                }
+
+                // No visible waypoint in any direction
                 if (alreadyUsedOutdoorsWaypoints.None())
                 {
                     DebugConsole.AddWarning(
                         $"Failed to connect an entrance of '{outpostOrRuin.Info.Name}' at {g.WorldPosition} to any waypoint outside. " +
                         $"Bots won't be able to path through it from outside. Level seed: {Seed}");
                 }
+
+                static bool IsVisible(Vector2 start, Vector2 end) =>
+                    Submarine.PickBody(ConvertUnits.ToSimUnits(start), ConvertUnits.ToSimUnits(end), collisionCategory: Physics.CollisionLevel | Physics.CollisionWall) == null;
             }
             return newWayPoints;
         }

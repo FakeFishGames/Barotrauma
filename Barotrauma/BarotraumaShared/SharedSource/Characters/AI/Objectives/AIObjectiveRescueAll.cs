@@ -46,7 +46,7 @@ namespace Barotrauma
                     //the target might be at a low enough health to be considered a valid target,
                     //but if all afflictions are below treatment thresholds, the bot won't (and shouldn't) treat them
                     // -> make the bot speak to make it clear the bot intentionally ignores very minor injuries
-                    if (character.IsOnPlayerTeam && target != character && !charactersWithMinorInjuries.Contains(target))
+                    if (character.IsOnPlayerTeamOrPlayerOutpostDweller && target != character && !charactersWithMinorInjuries.Contains(target))
                     {
                         // But only speak about targets when we are not already actively treating, in which case we should be speaking about the current target.
                         if (objectiveManager.GetFirstActiveObjective<AIObjectiveRescue>() == null)

@@ -85,7 +85,7 @@ namespace Barotrauma
             {
                 TryAddSubObjective(ref getExtinguisherObjective, () =>
                 {
-                    if (character.IsOnPlayerTeam && !character.HasEquippedItem(Tags.FireExtinguisher, allowBroken: false))
+                    if (character.IsOnPlayerTeamOrPlayerOutpostDweller && !character.HasEquippedItem(Tags.FireExtinguisher, allowBroken: false))
                     {
                         character.Speak(TextManager.Get("DialogFindExtinguisher").Value, null, 2.0f, Tags.FireExtinguisher, 30.0f);
                     }

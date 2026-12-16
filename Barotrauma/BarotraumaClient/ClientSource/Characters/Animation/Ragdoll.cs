@@ -455,12 +455,17 @@ namespace Barotrauma
                 startDepth += increment;
             }
             //make sure each limb has a distinct depth value
+            //the wearables on a limb are drawn in front of it, each one 0.000001 further than the previous one (see Limb.Draw),
+            //so the limbs need to be far enough apart for the wearables not to reach the depth of the limb in front
+            //(e.g. a helmet on top of a hat and hair overtaking the right arm and the item held in it).
+            //Keep all the limbs within the character's own "layer" though (the increment between characters).
+            float limbIncrement = Math.Min(0.00005f, increment * 0.9f / Limbs.Length);
             List<Limb> depthSortedLimbs = Limbs.OrderBy(l => l.DefaultSpriteDepth).ToList();
             foreach (Limb limb in Limbs)
             {
                 var sprite = limb.GetActiveSprite();
                 if (sprite == null) { continue; }
-                sprite.Depth = startDepth + depthSortedLimbs.IndexOf(limb) * 0.00001f;
+                sprite.Depth = startDepth + depthSortedLimbs.IndexOf(limb) * limbIncrement;
                 foreach (var conditionalSprite in limb.ConditionalSprites)
                 {
                     if (conditionalSprite.Exclusive)

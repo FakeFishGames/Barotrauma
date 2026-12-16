@@ -900,6 +900,13 @@ namespace Barotrauma
         /// </summary>
         private readonly bool multiplyAfflictionsByMaxVitality;
 
+        /// <summary>
+        /// Should the afflictions be applied to teammates even if friendly fire is disabled? Used e.g. by amputations,
+        /// which would otherwise be impossible to perform on crewmates when friendly fire is disabled.
+        /// Note that OnSuccess/OnFailure effects also run when an item is swung as a melee weapon, so with this enabled, they'd bypass friendly fire there too.
+        /// </summary>
+        public readonly bool IgnoreFriendlyFireRestrictions;
+
         public IEnumerable<CharacterSpawnInfo> SpawnCharacters
         {
             get { return spawnCharacters ?? Enumerable.Empty<CharacterSpawnInfo>(); }
@@ -1124,6 +1131,7 @@ namespace Barotrauma
             spawnItemRandomly = element.GetAttributeBool("spawnitemrandomly", false);
             spawnCharacterRandomly = element.GetAttributeBool("spawncharacterrandomly", false);
             multiplyAfflictionsByMaxVitality = element.GetAttributeBool(nameof(multiplyAfflictionsByMaxVitality), false);
+            IgnoreFriendlyFireRestrictions = element.GetAttributeBool(nameof(IgnoreFriendlyFireRestrictions), false);
 #if CLIENT
             playSoundOnRequiredItemFailure = element.GetAttributeBool("playsoundonrequireditemfailure", false);
 #endif
@@ -2360,7 +2368,7 @@ namespace Barotrauma
                         foreach (Limb limb in character.AnimController.Limbs)
                         {
                             if (!IsValidTargetLimb(limb)) { continue; }
-                            AttackResult result = limb.character.DamageLimb(position, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: affliction.Source, penetration: newAffliction.Penetration, allowStacking: !setValue);
+                            AttackResult result = limb.character.DamageLimb(position, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: affliction.Source, penetration: newAffliction.Penetration, allowStacking: !setValue, ignoreFriendlyFireRestrictions: IgnoreFriendlyFireRestrictions);
                             limb.character.TrySeverLimbJointsByDamage(limb, SeverLimbsProbability, result, allowBeheading: allowBeheading, attacker: affliction.Source, damageMultiplier: disableDeltaTime ? 1.0f : 1.0f / deltaTime);
                             RegisterTreatmentResults(user, entity as Item, limb, affliction, result);
                             //only apply non-limb-specific afflictions to the first limb
@@ -2372,7 +2380,7 @@ namespace Barotrauma
                         //OnSevered effects run after the limb has already been severed, so the effects need to be allowed to target it
                         if (!IsValidTargetLimb(limb, allowSevered: Type == ActionType.OnSevered)) { continue; }
                         newAffliction = GetMultipliedAffliction(affliction, entity, limb.character, deltaTime, multiplyAfflictionsByMaxVitality);
-                        AttackResult result = limb.character.DamageLimb(position, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: affliction.Source, penetration: newAffliction.Penetration, allowStacking: !setValue);
+                        AttackResult result = limb.character.DamageLimb(position, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: affliction.Source, penetration: newAffliction.Penetration, allowStacking: !setValue, ignoreFriendlyFireRestrictions: IgnoreFriendlyFireRestrictions);
                         limb.character.TrySeverLimbJointsByDamage(limb, SeverLimbsProbability, result, allowBeheading: allowBeheading, attacker: affliction.Source, damageMultiplier: disableDeltaTime ? 1.0f : 1.0f / deltaTime);
                         RegisterTreatmentResults(user, entity as Item, limb, affliction, result);
                     }
@@ -2718,10 +2726,17 @@ namespace Barotrauma
                                         if (target is not Character character) { continue; }
                                         if (characterSpawnInfo.TransferInventory && character.Inventory != null && newCharacter.Inventory != null)
                                         {
-                                            if (character.Inventory.Capacity != newCharacter.Inventory.Capacity) { return; }
-                                            for (int i = 0; i < character.Inventory.Capacity && i < newCharacter.Inventory.Capacity; i++)
+                                            //don't return here if the inventories don't match: the rest of the spawn logic (e.g. removing the previous character) must still run
+                                            if (character.Inventory.Capacity != newCharacter.Inventory.Capacity)
                                             {
-                                                character.Inventory.GetItemsAt(i).ForEachMod(item => newCharacter.Inventory.TryPutItem(item, i, allowSwapping: true, allowCombine: false, user: null));
+                                                DebugConsole.AddWarning($"Could not transfer the inventory of {character.SpeciesName} to {newCharacter.SpeciesName} in a SpawnCharacter status effect: the inventories have different numbers of slots ({character.Inventory.Capacity} and {newCharacter.Inventory.Capacity}).");
+                                            }
+                                            else
+                                            {
+                                                for (int i = 0; i < character.Inventory.Capacity && i < newCharacter.Inventory.Capacity; i++)
+                                                {
+                                                    character.Inventory.GetItemsAt(i).ForEachMod(item => newCharacter.Inventory.TryPutItem(item, i, allowSwapping: true, allowCombine: false, user: null));
+                                                }
                                             }
                                         }
                                         if (characterSpawnInfo.TransferBuffs || characterSpawnInfo.TransferAfflictions)
@@ -3175,12 +3190,9 @@ namespace Barotrauma
 
                 if (itemSpawnInfo.Equip && newItem.ParentInventory is CharacterInventory characterInventory && characterInventory.Owner is Character character)
                 {
-                    //if the item is both pickable and wearable, try to wear it instead of picking it up
-                    List<InvSlotType> allowedSlots =
-                       newItem.GetComponents<Pickable>().Count() > 1 ?
-                       new List<InvSlotType>(newItem.GetComponent<Wearable>()?.AllowedSlots ?? newItem.GetComponent<Pickable>().AllowedSlots) :
-                       new List<InvSlotType>(newItem.AllowedSlots);
-                    allowedSlots.Remove(InvSlotType.Any);
+                    List<InvSlotType> allowedSlots = CharacterInventory.GetSlotsToEquipIn(newItem);
+                    // No allowReplacingIntactLimb: true here, since that would be implicit amputation
+                    // (if XML needs to replace a limb, it should sever it explicitly with SeverLimb first)
                     character.Inventory.TryPutItem(newItem, null, allowedSlots);
                 }
                 if (itemSpawnInfo.InheritCondition && entity is Item parentItem)
@@ -3279,6 +3291,11 @@ namespace Barotrauma
                     continue;
                 }
 
+                // Pause the effect if all the targets are characters that have been created in advance and are waiting
+                // to be spawned by an event, otherwise an OnSpawn effect with a duration may run out before the character
+                // actually spawns
+                if (element.Targets.All(IsTargetDisabledByEvent)) { continue; }
+
                 foreach (ISerializableEntity target in element.Targets)
                 {
                     if (target?.SerializableProperties != null)
@@ -3300,14 +3317,14 @@ namespace Barotrauma
                         {
                             if (character.Removed) { continue; }
                             newAffliction = element.Parent.GetMultipliedAffliction(affliction, element.Entity, character, deltaTime, element.Parent.multiplyAfflictionsByMaxVitality);
-                            var result = character.AddDamage(character.WorldPosition, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attacker: element.User);
+                            var result = character.AddDamage(character.WorldPosition, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attacker: element.User, ignoreFriendlyFireRestrictions: element.Parent.IgnoreFriendlyFireRestrictions);
                             element.Parent.RegisterTreatmentResults(element.Parent.user, element.Entity as Item, result.HitLimb, affliction, result);
                         }
                         else if (target is Limb limb)
                         {
                             if (limb.character.Removed || limb.Removed) { continue; }
                             newAffliction = element.Parent.GetMultipliedAffliction(affliction, element.Entity, limb.character, deltaTime, element.Parent.multiplyAfflictionsByMaxVitality);
-                            var result = limb.character.DamageLimb(limb.WorldPosition, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: element.User);
+                            var result = limb.character.DamageLimb(limb.WorldPosition, limb, newAffliction.ToEnumerable(), stun: 0.0f, playSound: false, attackImpulse: Vector2.Zero, attacker: element.User, ignoreFriendlyFireRestrictions: element.Parent.IgnoreFriendlyFireRestrictions);
                             element.Parent.RegisterTreatmentResults(element.Parent.user, element.Entity as Item, limb, affliction, result);
                         }
                     }
@@ -3371,6 +3388,16 @@ namespace Barotrauma
 
                 if (element.Timer > 0.0f) { continue; }
                 DurationList.Remove(element);
+            }
+
+            static bool IsTargetDisabledByEvent(ISerializableEntity target)
+            {
+                return target switch
+                {
+                    Character character => character.DisabledByEvent,
+                    Limb limb => limb.character is { DisabledByEvent: true },
+                    _ => false
+                };
             }
         }
 
