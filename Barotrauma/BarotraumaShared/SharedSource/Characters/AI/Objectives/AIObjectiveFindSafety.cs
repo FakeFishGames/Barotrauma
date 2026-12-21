@@ -510,7 +510,7 @@ namespace Barotrauma
                 if (hullSafety > bestHullValue) 
                 { 
                     //avoid airlock modules if not allowed to change the sub
-                    if (!allowChangingSubmarine && !potentialHull.OutpostModuleTags.Contains(Tags.Airlock))
+                    if (allowChangingSubmarine || !potentialHull.OutpostModuleTags.Contains(Tags.Airlock))
                     {
                         // Don't allow to go outside if not already outside.
                         var path = PathSteering.PathFinder.FindPath(character.SimPosition, character.GetRelativeSimPosition(potentialHull), character.Submarine, nodeFilter: node => node.Waypoint.CurrentHull != null, startHull: character.CurrentHull);

@@ -1,4 +1,15 @@
 ﻿-------------------------------------------------------------------------------------------------------------------------------------------------
+v1.29.6.0 (Home & Harbor Mini-Hotfix)
+-------------------------------------------------------------------------------------------------------------------------------------------------
+
+- Adjustments to make the attacks from hostile factions on player outposts less frustrating: 
+    - Reduced the probability of these attacks.
+    - The amount of population loss if you fail to stop the attack is lower (10 -> 3). 
+    - The security resource also affects how likely the outpost is to survive the attack on its own (30 security means a 50% chance of surviving without casualties, 60 or more guarantees no casualties).
+    - We will be doing further improvements to these attacks, but wanted to get some quick fixes in before heading out to our Christmas vacations. Thank you for your patience!
+- Fixed an AI issue which made bots much worse at finding safety than they should be (e.g. in the case of breaches, fires or monster attacks). More improvements to the AI coming up in the next patch too!
+
+-------------------------------------------------------------------------------------------------------------------------------------------------
 v1.29.5.0 (Home & Harbor Hotfix 2)
 -------------------------------------------------------------------------------------------------------------------------------------------------
 
