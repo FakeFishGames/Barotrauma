@@ -129,21 +129,6 @@ namespace Barotrauma.Items.Components
         {
             bool isDocked = msg.ReadBoolean();
 
-            for (int i = 0; i < 2; i++)
-            {
-                if (hulls[i] == null) continue;
-                item.linkedTo.Remove(hulls[i]);
-                hulls[i].Remove();
-                hulls[i] = null;
-            }
-
-            if (gap != null)
-            {
-                item.linkedTo.Remove(gap);
-                gap.Remove();
-                gap = null;
-            }
-
             if (isDocked)
             {
                 ushort dockingTargetID = msg.ReadUInt16();
